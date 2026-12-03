@@ -27,6 +27,7 @@ import androidx.activity.ComponentActivity;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.SystemBarStyle;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -96,10 +97,30 @@ public final class Platform {
         return env;
     }
 
+    /** Settings key of the theme: "system" (default), "light" or "dark". */
+    public static final String PREF_THEME = "theme";
+
     /**
-     * Apps targeting Android 15+ are drawn edge to edge. Keep the content
-     * clear of the navigation bar, display cut-outs and the keyboard.
+     * Applies the theme setting (light, dark or as the system). Called by
+     * every activity before super.onCreate (the app may be restarted at any
+     * of them); a change while running is applied by the settings screen.
      */
+    public static void applyTheme(Context c) {
+        String t = androidx.preference.PreferenceManager.getDefaultSharedPreferences(c)
+                .getString(PREF_THEME, "system");
+        int mode = "light".equals(t) ? AppCompatDelegate.MODE_NIGHT_NO
+                : "dark".equals(t) ? AppCompatDelegate.MODE_NIGHT_YES
+                : AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;
+        if (AppCompatDelegate.getDefaultNightMode() != mode) AppCompatDelegate.setDefaultNightMode(mode);
+    }
+
+    /** Whether the activity is shown dark now (by the setting or the system's). */
+    public static boolean isDark(Context c) {
+        return (c.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
     /**
      * Call before setContentView: the window is drawn edge to edge on every
      * Android version (Android 15+ always does this), with light status bar

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colours of the dark theme (Settings > Theme, or the system's dark mode). -->
+<resources>
+    <color name="toolbar">#1F2A3C</color>
+    <color name="sheet_background">#121212</color>
+    <color name="keys_background">#1E1F22</color>
+    <color name="key_text">#E3E3E3</color>
+    <color name="divider">#3C4043</color>
+    <color name="key_toggle">#2B3340</color>
+    <color name="key_toggle_border">#7D8590</color>
+</resources>

@@ -14,11 +14,12 @@
   td, th { text-align: left; vertical-align: top; padding: 4px 8px 4px 0;
            border-bottom: 1px solid #ddd; }
   a { color: #1565c0; }
-  @media (prefers-color-scheme: dark) {
-    body { color: #e6e6e6; background: #121212; }
-    code, pre { background: #2a2a2a; } td, th { border-color: #333; }
-    a { color: #90caf9; }
-  }
+  /* dark theme of the app (it sets the class) */
+  html.moa-dark { color-scheme: dark; }
+  html.moa-dark body { color: #e6e6e6; background: #121212; }
+  html.moa-dark code, html.moa-dark pre { background: #2a2a2a; }
+  html.moa-dark td, html.moa-dark th { border-color: #333; }
+  html.moa-dark a { color: #90caf9; }
 </style>
 </head>
 <body>
@@ -55,6 +56,10 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     <code>plot3d</code>, <code>view=[60,30]</code> for <code>draw3d</code>)
     to look from another side. wxMaxima's <code>wxplot2d</code>,
     <code>wxdraw2d</code>, … work too.</li>
+  <li>Light or dark: <b>Theme</b> in the settings (as the system, light or
+    dark). In the dark theme formulas, plots and the manual are shown light
+    on dark, with the plots' colours kept; images you copy, share or save
+    keep the light colours.</li>
   <li>Very long results are shown as the beginning of their text, with
     buttons to show all of it or to typeset it as a formula.</li>
   <li>The book icon opens Maxima's reference manual; on large screens it

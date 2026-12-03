@@ -126,6 +126,39 @@ final class ManualView {
         }
     }
 
+    /*
+     * Added to every manual page: a layout for small screens, and the
+     * colours of the manual's own style sheet (manual.css) for the light and
+     * the dark theme of the app (manual.css follows the system's setting,
+     * the app may be set otherwise). Figures (plots, diagrams) are turned
+     * round in the dark theme, with their hues kept.
+     */
+    private static final String PAGE_CSS =
+            "body{margin:6px;overflow-wrap:anywhere}"
+            + "pre{white-space:pre-wrap}img{max-width:100%;height:auto}"
+            + "pre.example,pre.example-preformatted{padding:4px}"
+            + ":root{color-scheme:light;--background-color:white;--text-color:black;"
+            + "--example-background-color:#f3f3f3;--link-color:#00f;--link-visited-color:#a0a;"
+            + "--hover-background-color:#555753;--hover-color:#cdf;"
+            + "--nav-panel-background-color:#cdccdd;--pre-example-border:1px solid #b4b4b4;"
+            + "--div-categorybox-border:1px solid gray;--div-categorybox-background-color:#fdf6e3}"
+            + "html.moa-dark{color-scheme:dark;--background-color:#121212;--text-color:#e3e3e3;"
+            + "--example-background-color:#1e1f22;--link-color:#8ab4ff;--link-visited-color:#c58af9;"
+            + "--hover-background-color:#3c4043;--hover-color:#cdf;"
+            + "--nav-panel-background-color:#1f2a3c;--pre-example-border:1px solid #3c4043;"
+            + "--div-categorybox-border:1px solid #5f6368;--div-categorybox-background-color:#26231d}"
+            + "html.moa-dark img{filter:invert(.88) hue-rotate(180deg)}";
+
+    private boolean dark;
+
+    /** Shows the manual in the dark (or light) theme. */
+    void setDark(boolean on) {
+        dark = on;
+        webview.setBackgroundColor(on ? 0xff121212 : 0xffffffff);
+        webview.evaluateJavascript(
+                "document.documentElement.classList.toggle('moa-dark'," + on + ")", null);
+    }
+
     private Runnable onRendererGone;
 
     /** What to do if the page's renderer ends; default: finish the activity. */
@@ -187,10 +220,9 @@ final class ManualView {
                                 + "m.content='width=device-width, initial-scale=1';"
                                 + "document.head.appendChild(m);}"
                                 + "var st=document.createElement('style');"
-                                + "st.textContent='body{margin:6px;overflow-wrap:anywhere}"
-                                + "pre{white-space:pre-wrap}img{max-width:100%;height:auto}"
-                                + "pre.example,pre.example-preformatted{background:#f3f3f3;padding:4px}';"
+                                + "st.textContent='" + PAGE_CSS + "';"
                                 + "document.head.appendChild(st);"
+                                + "document.documentElement.classList.toggle('moa-dark'," + dark + ");"
                                 + "var s=document.createElement('script');"
                                 + "s.src='" + ASSET_URL + "copyExample.js';"
                                 + "document.head.appendChild(s);})()", null);

@@ -3,6 +3,7 @@
     <color name="primary">#2979ff</color>
     <color name="primaryDark">#304ffe</color>
     <color name="accent">#4ebffa</color>
+    <color name="toolbar">@color/primary</color>
     <color name="sheet_background">#FFFFFF</color>
     <color name="keys_background">#F1F3F4</color>
     <color name="key_text">#202124</color>

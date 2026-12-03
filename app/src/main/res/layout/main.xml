@@ -24,9 +24,10 @@
             android:orientation="vertical">
 
             <!-- The worksheet scrolls inside the WebView itself, so only the visible
-                 part of a long session is rendered. -->
-            <WebView
-                android:id="@+id/webView1"
+                 part of a long session is rendered. The WebView is created
+                 in code and kept when the layout is rebuilt (light/dark). -->
+            <FrameLayout
+                android:id="@+id/worksheet"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1" />

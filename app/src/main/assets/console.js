@@ -88,10 +88,26 @@
     }
     for (var i = firstLive; i < keepFrom; i++) results[i].el = null;
     firstLive = keepFrom;
+    forgetRemovedPlots();
     var note = document.createElement('div');
     note.className = 'trimmed';
     note.textContent = '… earlier output removed to save memory …';
     parent.insertBefore(note, stop);
+  }
+
+  // Plots in the worksheet: their original (light) SVG data URL; in the
+  // dark theme the image shows a copy with dark colours (plot-dark.js).
+  var dark = false;
+  var plotImages = [];       // {img, light}
+
+  function showPlotImage(p) {
+    var url = p.light;
+    if (dark && window.moaDarkPlotUrl) url = window.moaDarkPlotUrl(url);
+    p.img.src = url;
+  }
+
+  function forgetRemovedPlots() {
+    plotImages = plotImages.filter(function (p) { return p.img.isConnected; });
   }
 
   function typeset(r) {
@@ -235,8 +251,12 @@
       if (dataUrl) {
         var img = document.createElement('img');
         img.alt = 'plot';
-        img.onload = function () { if (nearBottom()) scrollToEnd(); };
-        img.src = dataUrl;
+        img.onload = function () {
+          img.onload = null;
+          if (nearBottom()) scrollToEnd();
+        };
+        plotImages.push({ img: img, light: dataUrl });
+        showPlotImage(plotImages[plotImages.length - 1]);
         div.appendChild(img);
       } else {
         div.className += ' placeholder';
@@ -260,8 +280,18 @@
       p.forEach(typeset);
     },
 
+    /** Dark theme on or off: colours of the page and of the plots. */
+    setDark: function (on) {
+      on = !!on;
+      document.documentElement.classList.toggle('dark', on);
+      if (on === dark) return;
+      dark = on;
+      plotImages.forEach(showPlotImage);
+    },
+
     clear: function () {
       sheet().textContent = '';
+      plotImages = [];
       for (var i = firstLive; i < results.length; i++) results[i].el = null;
       firstLive = results.length;
     },

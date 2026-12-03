@@ -28,6 +28,7 @@ public final class MoAPreferenceActivity extends AppCompatActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Platform.applyTheme(this);
         super.onCreate(savedInstanceState);
         Platform.edgeToEdge(this);
         setContentView(R.layout.preferences);
@@ -53,6 +54,15 @@ public final class MoAPreferenceActivity extends AppCompatActivity {
         @Override
         public void onCreatePreferences(Bundle savedInstanceState, String rootKey) {
             setPreferencesFromResource(R.xml.preference, rootKey);
+            androidx.preference.Preference theme = findPreference(Platform.PREF_THEME);
+            if (theme != null) {
+                theme.setOnPreferenceChangeListener((p, value) -> {
+                    // stored first, then applied: every screen switches now
+                    p.getSharedPreferences().edit().putString(Platform.PREF_THEME, (String) value).apply();
+                    Platform.applyTheme(requireContext());
+                    return true;
+                });
+            }
         }
     }
 }

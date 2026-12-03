@@ -46,6 +46,7 @@ public class ManualActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        Platform.applyTheme(this);
         super.onCreate(savedInstanceState);
         Platform.edgeToEdge(this);
         setContentView(R.layout.htmlactivity);
@@ -56,6 +57,7 @@ public class ManualActivity extends AppCompatActivity {
         }
         WebView webview = findViewById(R.id.webViewInHTMLActivity);
         manual = new ManualView(this, webview, this::sendExample);
+        manual.setDark(Platform.isDark(this));
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {

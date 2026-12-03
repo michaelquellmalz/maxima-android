@@ -13,7 +13,8 @@
 
         <!-- Configuration changes (rotation, window size on tablets, split
              screen and foldables, keyboard, dark mode) are handled in place,
-             so the running Maxima session is never restarted by them. -->
+             so the running Maxima session is never restarted by them. The
+             manual and plot screens are simply recreated for light/dark. -->
         <activity
             android:name=".MaximaOnAndroidActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|locale|layoutDirection"
@@ -32,12 +33,12 @@
             android:exported="false" />
         <activity
             android:name=".HTMLActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|locale|layoutDirection"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|locale|layoutDirection"
             android:exported="false"
             android:parentActivityName=".MaximaOnAndroidActivity" />
         <activity
             android:name=".ManualActivity"
-            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode|fontScale|locale|layoutDirection"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|smallestScreenSize|screenLayout|density|fontScale|locale|layoutDirection"
             android:exported="false"
             android:parentActivityName=".MaximaOnAndroidActivity" />
         <activity

@@ -62,6 +62,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SearchView;
 import androidx.appcompat.widget.TooltipCompat;
+import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.preference.PreferenceManager;
@@ -124,7 +125,9 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Platform.applyTheme(this);
         super.onCreate(savedInstanceState);
+        shownDark = isDark();
         PreferenceManager.setDefaultValues(this, R.xml.preference, false);
         Platform.edgeToEdge(this);
         setContentView(R.layout.main);
@@ -217,7 +220,9 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     @SuppressLint("SetJavaScriptEnabled")
     private void setUpWebView() {
-        webview = findViewById(R.id.webView1);
+        webview = new WebView(this);
+        webview.setBackgroundColor(ContextCompat.getColor(this, R.color.sheet_background));
+        attachWorksheet();
         WebSettings s = webview.getSettings();
         s.setJavaScriptEnabled(true);
         // The page and MathJax are assets; nothing else is loaded.
@@ -233,6 +238,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 if (!CONSOLE_URL.equals(url) || pageReady) return;
                 pageReady = true;
                 applyDisplayPreferences();
+                webview.evaluateJavascript("moa.setDark(" + isDark() + ")", null);
                 for (String js : pendingJs) webview.evaluateJavascript(js, null);
                 pendingJs.clear();
             }
@@ -267,18 +273,72 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
      * keeps running; only the display of earlier results is lost.
      */
     private void replaceWebView() {
-        ViewGroup parent = (ViewGroup) webview.getParent();
-        int index = parent.indexOfChild(webview);
-        ViewGroup.LayoutParams lp = webview.getLayoutParams();
-        parent.removeView(webview);
+        ((ViewGroup) webview.getParent()).removeView(webview);
         webview.destroy();
-        WebView fresh = new WebView(this);
-        fresh.setId(R.id.webView1);
-        parent.addView(fresh, index, lp);
         pageReady = false;
         pendingJs.clear();
         setUpWebView();
         js("moa.text", getString(R.string.worksheet_reset) + "\n");
+    }
+
+    /** Puts the worksheet's WebView into the layout (also a rebuilt one). */
+    private void attachWorksheet() {
+        if (webview.getParent() != null) ((ViewGroup) webview.getParent()).removeView(webview);
+        ((FrameLayout) findViewById(R.id.worksheet)).addView(webview, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    // ------------------------------------------------------------ light / dark
+
+    /** Whether the app is shown dark now (setting, or the system's). */
+    private boolean isDark() {
+        return Platform.isDark(this);
+    }
+
+    private boolean shownDark;
+
+    /**
+     * After a switch between light and dark: builds the views again with the
+     * new theme's colours. The worksheet (and the manual next to it) are
+     * kept, and so are Maxima and the input.
+     */
+    private void rebuildForTheme() {
+        CharSequence input = editText.getText();
+        int cursor = editText.getSelectionStart();
+        boolean paneOpen = isPaneOpen();
+        WebView paneWeb = null;
+        if (paneManual != null) {
+            FrameLayout c = findViewById(R.id.manualContainer);
+            paneWeb = (WebView) c.getChildAt(0);
+            c.removeAllViews();
+        }
+        ((ViewGroup) webview.getParent()).removeView(webview);
+
+        setContentView(R.layout.main);
+        Platform.setUpScreen(this);
+        updateTitle();
+        attachWorksheet();
+        setUpInput();
+        setUpManualPane();
+        if (paneWeb != null) {
+            ((FrameLayout) findViewById(R.id.manualContainer)).addView(paneWeb,
+                    new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT));
+            attachPaneSearch();
+            paneManual.setDark(isDark());
+            if (paneOpen) {
+                findViewById(R.id.manualPane).setVisibility(View.VISIBLE);
+                findViewById(R.id.manualDivider).setVisibility(View.VISIBLE);
+                buildKeys();
+            }
+        }
+        editText.setText(input);
+        editText.setSelection(Math.max(0, Math.min(cursor, editText.length())));
+        applyInputPreferences();
+        updateBusy();
+        invalidateOptionsMenu();
+        webview.setBackgroundColor(ContextCompat.getColor(this, R.color.sheet_background));
+        js("moa.setDark", isDark());
     }
 
     /** Calls a function of the page with string/number arguments. */
@@ -1020,15 +1080,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                     paneManual.destroy();
                     paneManual = null;
                 });
-                final SearchView search = findViewById(R.id.paneSearch);
-                final View title = findViewById(R.id.paneTitle);
-                paneManual.attachSearch(search);
-                search.setOnSearchClickListener(v -> title.setVisibility(View.GONE));
-                search.setOnCloseListener(() -> {
-                    title.setVisibility(View.VISIBLE);
-                    if (paneManual != null) paneManual.clearFind();
-                    return false;
-                });
+                paneManual.setDark(isDark());
+                attachPaneSearch();
             }
             findViewById(R.id.manualPane).setVisibility(View.VISIBLE);
             findViewById(R.id.manualDivider).setVisibility(View.VISIBLE);
@@ -1042,6 +1095,19 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             if (url != null) intent.putExtra("url", url);
             startActivity(intent);
         }
+    }
+
+    /** The search field in the manual pane's header. */
+    private void attachPaneSearch() {
+        final SearchView search = findViewById(R.id.paneSearch);
+        final View title = findViewById(R.id.paneTitle);
+        paneManual.attachSearch(search);
+        search.setOnSearchClickListener(v -> title.setVisibility(View.GONE));
+        search.setOnCloseListener(() -> {
+            title.setVisibility(View.VISIBLE);
+            if (paneManual != null) paneManual.clearFind();
+            return false;
+        });
     }
 
     private void closeManualPane() {
@@ -1068,6 +1134,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        if (isDark() != shownDark) {
+            // light/dark switched (setting or system): new colours, same session
+            shownDark = isDark();
+            rebuildForTheme();
+        }
         // e.g. a foldable was folded or the window made narrow
         if (isPaneOpen() && !isWide()) closeManualPane();
         updateTitle();

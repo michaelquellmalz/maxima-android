@@ -61,12 +61,14 @@ body {
 .result.selected {
   background: #d7e3ff;
 }
-@media (prefers-color-scheme: dark) {
-  html, body { background: #121212; color: #e6e6e6; }
-  .prompt, .result .label { color: #ff8a80; }
-  .input { color: #8ab4ff; }
-  .input:active, .result:active, .result.selected { background: #2a3550; }
-}
+/* Dark theme (the app sets the class; formulas are drawn in the text
+   colour, so they follow). */
+html.dark, html.dark body { background: #121212; color: #e3e3e3; }
+html.dark .prompt, html.dark .result .label { color: #ff8a80; }
+html.dark .input { color: #8ab4ff; }
+html.dark .input:active, html.dark .result:active, html.dark .result.selected { background: #2a3550; }
+html.dark .long { color: #9aa0a6; }
+html.dark { color-scheme: dark; }
 .plot {
   margin: 6px 0;
   white-space: normal;
@@ -77,9 +79,10 @@ body {
   width: 100%;
   max-width: 640px;
   height: auto;
-  background: #fff; /* also in dark mode: plots are drawn for white */
+  background: #fff; /* gnuplot's SVG may leave the background open */
   border-radius: 4px;
 }
+html.dark .plot img { background: #121212; }
 .plot.placeholder {
   padding: 2em 1em;
   border: 1px dashed #888;

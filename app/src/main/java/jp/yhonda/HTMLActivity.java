@@ -42,9 +42,11 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 
 /**
  * Shows a plot (an SVG file made by gnuplot; zoomable, with copy, share and
@@ -60,6 +62,7 @@ public class HTMLActivity extends AppCompatActivity {
 
     private WebView webview;
     private boolean isPlot;
+    private boolean dark;
     private String pendingAction;
     private byte[] pngToSave;
     private ActivityResultLauncher<String> savePngLauncher;
@@ -67,12 +70,14 @@ public class HTMLActivity extends AppCompatActivity {
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Platform.applyTheme(this);
         super.onCreate(savedInstanceState);
         Platform.edgeToEdge(this);
         setContentView(R.layout.htmlactivity);
         Platform.setUpScreen(this);
         String plotPath = getIntent().getStringExtra(EXTRA_PLOT);
         isPlot = plotPath != null;
+        dark = Platform.isDark(this);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(isPlot ? R.string.title_plot : R.string.menu_about);
@@ -85,6 +90,7 @@ public class HTMLActivity extends AppCompatActivity {
                 });
 
         webview = findViewById(R.id.webViewInHTMLActivity);
+        webview.setBackgroundColor(dark ? 0xff121212 : 0xffffffff);
         WebSettings s = webview.getSettings();
         s.setJavaScriptEnabled(true);
         // the About page is an asset; a plot is passed in as data
@@ -103,6 +109,15 @@ public class HTMLActivity extends AppCompatActivity {
                 Log.w("MoA", "page renderer gone, crashed: " + detail.didCrash());
                 finish();
                 return true;
+            }
+
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                // the About page: colours of the app's theme
+                if (!isPlot) {
+                    view.evaluateJavascript("document.documentElement.classList.toggle('moa-dark',"
+                            + dark + ")", null);
+                }
             }
 
             @Override
@@ -162,13 +177,38 @@ public class HTMLActivity extends AppCompatActivity {
             finish();
             return;
         }
+        // In the dark theme the plot is shown with dark colours (plot-dark.js,
+        // put into the page: it has no file access); images made from it
+        // keep the original colours (window.moaOrig).
+        String darkScript = dark ? asset("plot-dark.js") : null;
         String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-                + "<style>html,body{margin:0;background:#fff}"
-                + "img{display:block;width:100%;height:auto}</style></head><body>"
+                + "<style>html,body{margin:0;background:" + (dark ? "#121212" : "#fff") + "}"
+                + "img{display:block;width:100%;height:auto}</style>"
+                + (darkScript != null ? "<script>" + darkScript + "</script>" : "")
+                + "</head><body>"
                 + "<img id=\"plot\" alt=\"\" src=\"data:image/svg+xml;base64,"
-                + Base64.encodeToString(data, Base64.NO_WRAP) + "\"></body></html>";
+                + Base64.encodeToString(data, Base64.NO_WRAP) + "\">"
+                + (darkScript != null
+                        ? "<script>(function(){var i=document.getElementById('plot');"
+                        + "window.moaOrig=i.src;i.src=moaDarkPlotUrl(i.src);})()</script>"
+                        : "")
+                + "</body></html>";
         webview.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+    }
+
+    /** A text file of the app's assets, or "" if it cannot be read. */
+    private String asset(String name) {
+        try (InputStream in = getAssets().open(name)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            return out.toString("UTF-8");
+        } catch (IOException e) {
+            Log.w("MoA", "could not read asset " + name, e);
+            return "";
+        }
     }
 
     @Override
@@ -198,13 +238,18 @@ public class HTMLActivity extends AppCompatActivity {
     private void requestImage(String action) {
         pendingAction = action;
         webview.evaluateJavascript(
-                "(function(){var i=document.getElementById('plot');"
-                        + "if(!i||!i.naturalWidth){MOAPLOT.onImage('');return;}"
+                "(function(){var p=document.getElementById('plot');"
+                        + "if(!p){MOAPLOT.onImage('');return;}"
+                        + "var i=new Image();"
+                        + "i.onerror=function(){MOAPLOT.onImage('');};"
+                        + "i.onload=function(){"
+                        + "if(!i.naturalWidth){MOAPLOT.onImage('');return;}"
                         + "var c=document.createElement('canvas');"
                         + "c.width=i.naturalWidth*" + PNG_SCALE + ";c.height=i.naturalHeight*" + PNG_SCALE + ";"
                         + "var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);"
                         + "g.drawImage(i,0,0,c.width,c.height);"
-                        + "try{MOAPLOT.onImage(c.toDataURL('image/png'));}catch(e){MOAPLOT.onImage('');}"
+                        + "try{MOAPLOT.onImage(c.toDataURL('image/png'));}catch(e){MOAPLOT.onImage('');}};"
+                        + "i.src=window.moaOrig||p.src;"
                         + "})()", null);
     }
 

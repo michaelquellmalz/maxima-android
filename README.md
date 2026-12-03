@@ -3,7 +3,7 @@
 The full Maxima computer algebra system on Android phones and tablets,
 with formulas rendered by MathJax.
 
-The original app was written by **Yasuaki Honda** (2012–2019) and is no
+The original app was written by **Yasuaki Honda** (maintained 2012–2019) and is no
 longer on Google Play. This repository continues his work from
 [YasuakiHonda/Maxima-on-Android-AS](https://github.com/YasuakiHonda/Maxima-on-Android-AS);
 his original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
@@ -16,7 +16,7 @@ Current maintainer: **Michael Quellmalz**.
 |---|---|
 | Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | build scripts written; start-up file tested with a desktop build |
 | Plotting: gnuplot 6.0.6, SVG shown in the worksheet | built in CI |
-| Maxima manual (English, offline, formulas via the bundled MathJax) | built in CI |
+| Maxima manual (English, offline, formulas via bundled MathJax) | built in CI |
 | App for Android 7–16 (minSdk 24, target API 36) | written, not yet tested on devices |
 | `lapack`, `cobyla`, `fftpack5` packages | do not load (too large for ECL's bytecode compiler); `load()` says so |
 | QEPCAD, 32-bit ARM, x86_64 | not yet |
@@ -52,6 +52,9 @@ Current maintainer: **Michael Quellmalz**.
 * Plots appear in the worksheet (SVG); tap one to zoom, share, copy or save
   it as PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well.
 * Brackets and quotes are closed while typing (setting).
+* Light and dark theme (setting: as the system, light or dark). Formulas,
+  plots and the manual follow it; plots keep their colours on a dark
+  background. Exported images stay light.
 * Very long results are not typeset unless asked, to keep the app fast.
 * The session's commands can be exported as a wxMaxima `.wxm` file; `.wxm`
   files load with "Load script file".

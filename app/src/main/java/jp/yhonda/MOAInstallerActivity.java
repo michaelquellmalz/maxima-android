@@ -55,6 +55,7 @@ public final class MOAInstallerActivity extends AppCompatActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        Platform.applyTheme(this);
         super.onCreate(savedInstanceState);
         Platform.edgeToEdge(this);
         setContentView(R.layout.moainstallerview);
