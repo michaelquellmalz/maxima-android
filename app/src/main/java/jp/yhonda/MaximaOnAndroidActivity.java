@@ -28,6 +28,7 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.OpenableColumns;
+import android.text.Editable;
 import android.text.InputType;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -80,6 +81,8 @@ import java.util.List;
 
 public class MaximaOnAndroidActivity extends AppCompatActivity implements MaximaSession.Listener {
     private static final String TAG = "MoA";
+    private static final String PREF_TEMPLATES = "function_templates";
+    private static final String PREF_TEMPLATE_NAMES = "template_argument_names";
     private static final String CONSOLE_URL = "file:///android_asset/console.html";
     private static final long SCRIPT_MAX_SIZE = 10_000_000L;
 
@@ -155,6 +158,15 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         });
 
         if (needsInstall()) {
+            // After Android ended the app during the installation, the
+            // installer is brought back by the system and its result comes
+            // to this activity: do not start a second one.
+            if (savedInstanceState != null
+                    && savedInstanceState.getBoolean(STATE_INSTALLING, false)) {
+                installing = true;
+                return;
+            }
+            installing = true;
             Intent intent = new Intent(this, MOAInstallerActivity.class);
             intent.putExtra("version", BuildConfig.MAXIMA_VERSION);
             installerLauncher.launch(intent);
@@ -166,6 +178,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private void registerLaunchers() {
         installerLauncher = registerForActivityResult(
                 new ActivityResultContracts.StartActivityForResult(), result -> {
+                    installing = false;
                     if (result.getResultCode() == RESULT_OK) {
                         getSharedPreferences("maxima", MODE_PRIVATE).edit()
                                 .putString("installStamp", installStamp()).apply();
@@ -191,7 +204,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 });
         savePngLauncher = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("image/png"), uri -> {
-                    if (uri != null && pngToSave != null) ImageExport.writeTo(this, uri, pngToSave);
+                    if (uri != null) ImageExport.writeTo(this, uri, pngToSave);
                     pngToSave = null;
                 });
     }
@@ -297,6 +310,15 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     private boolean shownDark;
 
+    private static final String STATE_INSTALLING = "installing";
+    private boolean installing;  // the installer runs; its result is awaited
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean(STATE_INSTALLING, installing);
+    }
+
     /**
      * After a switch between light and dark: builds the views again with the
      * new theme's colours. The worksheet (and the manual next to it) are
@@ -333,7 +355,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 buildKeys();
             }
         }
-        editText.setText(input);
+        bracketCloser.quietly(() -> editText.setText(input));
         editText.setSelection(Math.max(0, Math.min(cursor, editText.length())));
         applyInputPreferences();
         updateBusy();
@@ -438,6 +460,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         editText.setTokenizer(new MaximaTokenizer());
         editText.setAdapter(new CompletionAdapter(
                 getResources().getStringArray(R.array.MaximaCompletionList)));
+        // a function picked from the suggestions: its template, e.g. "(expr, x)"
+        editText.setOnItemClickListener((parent, view, position, id) -> {
+            Object item = parent.getItemAtPosition(position);
+            if (item != null) insertTemplate(item.toString());
+        });
 
         enterB = findViewById(R.id.enterB);
         enterB.setOnClickListener(v -> submit());
@@ -446,12 +473,25 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
         bracketCloser = new BracketCloser(editText);
         editText.addTextChangedListener(bracketCloser);
-        extraKeys = new ExtraKeys(editText, history);
+        extraKeys = new ExtraKeys(editText, history, bracketCloser);
         buildKeys();
     }
 
+    /** After the completion of a function name: its arguments (setting). */
+    private void insertTemplate(String name) {
+        SharedPreferences p = prefs();
+        if (!p.getBoolean(PREF_TEMPLATES, true)) return;
+        int pos = editText.getSelectionEnd();
+        Editable text = editText.getText();
+        if (pos < 0 || (pos < text.length() && text.charAt(pos) == '(')) return;
+        String args = FunctionTemplates.template(FunctionTemplates.signatures(this, name));
+        if (args == null) return;
+        boolean names = p.getBoolean(PREF_TEMPLATE_NAMES, true);
+        bracketCloser.quietly(() -> FunctionTemplates.insert(editText, pos, args, names));
+    }
+
     private void setInput(String text) {
-        editText.setText(text);
+        bracketCloser.quietly(() -> editText.setText(text));
         editText.setSelection(text.length());
         focusInput();
     }
@@ -491,6 +531,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         public View getView(int position, View convertView, ViewGroup parent) {
             View v = super.getView(position, convertView, parent);
             final String name = getItem(position);
+            TextView args = v.findViewById(R.id.completionArgs);
+            String[] sigs = name == null ? new String[0]
+                    : FunctionTemplates.signatures(MaximaOnAndroidActivity.this, name);
+            args.setVisibility(sigs.length > 0 ? View.VISIBLE : View.GONE);
+            args.setText(String.join("   ", sigs));
             ImageButton help = v.findViewById(R.id.completionHelp);
             boolean has = name != null && ManualView.hasHelp(MaximaOnAndroidActivity.this, name);
             help.setVisibility(has ? View.VISIBLE : View.INVISIBLE);
@@ -544,6 +589,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             showStartupError(getString(R.string.error_no_engine));
             return;
         }
+        if (session != null) session.stop(); // never two Maxima processes
         started = false;
         startupText.setLength(0);
         session = new MaximaSession(this, this);
@@ -659,7 +705,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     public void onPlot(File svg, String dataUrl) {
         plots.add(svg);
         js("moa.plot", plots.size() - 1, dataUrl == null ? "" : dataUrl,
-                getString(R.string.plot_too_large));
+                getString(R.string.plot_too_large), getString(R.string.plot_removed));
         deleteOldPlots(MAX_PLOT_FILES);
     }
 
@@ -746,7 +792,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private void insertAtCursor(String text) {
         int start = Math.max(0, Math.min(editText.getSelectionStart(), editText.getSelectionEnd()));
         int end = Math.max(0, Math.max(editText.getSelectionStart(), editText.getSelectionEnd()));
-        editText.getText().replace(start, end, text);
+        bracketCloser.quietly(() -> editText.getText().replace(start, end, text));
         editText.setSelection(start + text.length());
         editText.requestFocus();
     }
@@ -880,6 +926,12 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     }
 
     private void writeWxm(Uri uri) {
+        if (sessionInputs.isEmpty()) {
+            // e.g. Android ended the app while the file picker was open
+            ImageExport.deleteDocument(this, uri);
+            Toast.makeText(this, R.string.toast_nothing_to_export, Toast.LENGTH_LONG).show();
+            return;
+        }
         try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new IOException("cannot open " + uri);
             out.write(wxm(sessionInputs).getBytes(java.nio.charset.StandardCharsets.UTF_8));

@@ -61,13 +61,18 @@ final class ImageExport {
     }
 
     /** Writes the image to the cache (shared through the FileProvider). */
-    static Uri toCacheUri(Context c, byte[] png, String name) throws IOException {
-        File dir = new File(c.getCacheDir(), "images");
+    /**
+     * Writes the image to the cache for another app: a copied image to
+     * images/clip (only the one on the clipboard is kept there), a shared
+     * one to images (the latest few are kept).
+     */
+    static Uri toCacheUri(Context c, byte[] png, String name, boolean clip) throws IOException {
+        File dir = new File(c.getCacheDir(), clip ? "images/clip" : "images");
         dir.mkdirs();
-        // keep only the latest few images
-        File[] old = dir.listFiles();
-        if (old != null && old.length > 10) {
-            for (File f : old) f.delete();
+        File[] old = dir.listFiles(File::isFile);
+        if (old != null) {
+            java.util.Arrays.sort(old, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+            for (int i = clip ? 0 : 9; i < old.length; i++) old[i].delete();
         }
         File f = new File(dir, name);
         try (FileOutputStream out = new FileOutputStream(f)) {
@@ -78,7 +83,7 @@ final class ImageExport {
 
     static void copyImage(Context c, byte[] png, String name) {
         try {
-            Uri uri = toCacheUri(c, png, name);
+            Uri uri = toCacheUri(c, png, name, true);
             ClipboardManager cm = (ClipboardManager) c.getSystemService(Context.CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newUri(c.getContentResolver(), name, uri));
             confirmCopy(c);
@@ -90,7 +95,7 @@ final class ImageExport {
 
     static void shareImage(Activity a, byte[] png, String name) {
         try {
-            Uri uri = toCacheUri(a, png, name);
+            Uri uri = toCacheUri(a, png, name, false);
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("image/png");
             send.putExtra(Intent.EXTRA_STREAM, uri);
@@ -105,6 +110,12 @@ final class ImageExport {
 
     /** Writes the image to a document the user picked (ACTION_CREATE_DOCUMENT). */
     static void writeTo(Context c, Uri target, byte[] png) {
+        if (png == null || png.length == 0) {
+            // e.g. Android ended the app while the file picker was open
+            deleteDocument(c, target);
+            Toast.makeText(c, R.string.toast_image_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
         try (OutputStream out = c.getContentResolver().openOutputStream(target)) {
             if (out == null) throw new IOException("no stream");
             out.write(png);
@@ -112,6 +123,15 @@ final class ImageExport {
         } catch (IOException | SecurityException e) {
             Log.w("MoA", "save image failed", e);
             Toast.makeText(c, R.string.toast_image_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Removes a document created for a file that cannot be written. */
+    static void deleteDocument(Context c, Uri doc) {
+        try {
+            android.provider.DocumentsContract.deleteDocument(c.getContentResolver(), doc);
+        } catch (Exception e) {
+            Log.w("MoA", "could not remove " + doc, e);
         }
     }
 

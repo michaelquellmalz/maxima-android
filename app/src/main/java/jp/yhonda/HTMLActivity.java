@@ -22,7 +22,6 @@ import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Base64;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -30,6 +29,7 @@ import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
@@ -42,11 +42,9 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 
 /**
  * Shows a plot (an SVG file made by gnuplot; zoomable, with copy, share and
@@ -87,7 +85,7 @@ public class HTMLActivity extends AppCompatActivity {
 
         savePngLauncher = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("image/png"), uri -> {
-                    if (uri != null && pngToSave != null) ImageExport.writeTo(this, uri, pngToSave);
+                    if (uri != null) ImageExport.writeTo(this, uri, pngToSave);
                     pngToSave = null;
                 });
 
@@ -95,7 +93,7 @@ public class HTMLActivity extends AppCompatActivity {
         webview.setBackgroundColor(dark ? 0xff121212 : 0xffffffff);
         WebSettings s = webview.getSettings();
         s.setJavaScriptEnabled(true);
-        // the About page is an asset; a plot is passed in as data
+        // the About page is an asset; a plot is served by plotResource
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setBuiltInZoomControls(true);
@@ -130,6 +128,13 @@ public class HTMLActivity extends AppCompatActivity {
             }
 
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                if (isPlot && url.toString().startsWith(PLOT_BASE)) return plotResource(url);
+                return null;
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if ("file".equals(uri.getScheme())) return false;
@@ -161,64 +166,74 @@ public class HTMLActivity extends AppCompatActivity {
 
         if (isPlot) {
             showPlot(new File(plotPath));
-        } else {
+        } else if (savedInstanceState == null || webview.restoreState(savedInstanceState) == null) {
             String url = getIntent().getStringExtra("url");
             if (url != null) webview.loadUrl(url);
         }
     }
 
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        // the page shown (e.g. a licence opened from About), e.g. for a
+        // switch between light and dark
+        if (!isPlot) webview.saveState(out);
+    }
+
+    /*
+     * A plot is shown in a small page whose files the app serves itself
+     * (shouldInterceptRequest): the SVG file is streamed to the page, so a
+     * large plot is never held in this app's memory.
+     */
+    private static final String PLOT_BASE = "https://plot.moa.invalid/";
+    private File plotFile;
+
     /** Shows the SVG file as an image filling the width (pinch to zoom). */
     private void showPlot(File svg) {
-        byte[] data = null;
         long size = svg.length();
-        if (size > 0 && size <= MAX_PLOT) {
-            try (FileInputStream in = new FileInputStream(svg)) {
-                data = new byte[(int) size];
-                int off = 0, n;
-                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
-            } catch (IOException e) {
-                Log.w("MoA", "could not read plot " + svg, e);
-                data = null;
-            }
-        }
-        if (data == null) {
+        if (size <= 0 || size > MAX_PLOT || !svg.canRead()) {
             Toast.makeText(this, R.string.toast_plot_gone, Toast.LENGTH_LONG).show();
             finish();
             return;
         }
-        // In the dark theme the plot is shown with dark colours (plot-dark.js,
-        // put into the page: it has no file access); images made from it
-        // keep the original colours (window.moaOrig).
-        boolean darkPlot = dark && data.length <= MAX_DARK_PLOT;
-        String darkScript = darkPlot ? asset("plot-dark.js") : null;
+        plotFile = svg;
+        // In the dark theme the plot is shown with dark colours
+        // (plot-dark.js); images made from it keep the original colours.
+        boolean darkPlot = dark && size <= MAX_DARK_PLOT;
         String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
                 + "<style>html,body{margin:0;background:" + (darkPlot ? "#121212" : "#fff") + "}"
                 + "img{display:block;width:100%;height:auto}</style>"
-                + (darkScript != null ? "<script>" + darkScript + "</script>" : "")
-                + "</head><body>"
-                + "<img id=\"plot\" alt=\"\" src=\"data:image/svg+xml;base64,"
-                + Base64.encodeToString(data, Base64.NO_WRAP) + "\">"
-                + (darkScript != null
-                        ? "<script>(function(){var i=document.getElementById('plot');"
-                        + "window.moaOrig=i.src;i.src=moaDarkPlotUrl(i.src);})()</script>"
-                        : "")
-                + "</body></html>";
-        webview.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
+                + (darkPlot ? "<script src=\"plot-dark.js\"></script>" : "")
+                + "</head><body><img id=\"plot\" alt=\"\">"
+                + "<script>(function(){var i=document.getElementById('plot');"
+                + (darkPlot
+                        ? "fetch('plot.svg').then(function(r){return r.text();}).then(function(t){"
+                        + "i.src=URL.createObjectURL(new Blob([moaDarkSvg(t)],{type:'image/svg+xml'}));"
+                        + "}).catch(function(){i.src='plot.svg';});"
+                        : "i.src='plot.svg';")
+                + "})()</script></body></html>";
+        webview.loadDataWithBaseURL(PLOT_BASE, html, "text/html", "utf-8", null);
     }
 
-    /** A text file of the app's assets, or "" if it cannot be read. */
-    private String asset(String name) {
-        try (InputStream in = getAssets().open(name)) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            return out.toString("UTF-8");
+    /** The files of the plot page: the plot and plot-dark.js. */
+    private WebResourceResponse plotResource(Uri url) {
+        String path = url.getPath();
+        try {
+            if ("/plot.svg".equals(path) && plotFile != null) {
+                return new WebResourceResponse("image/svg+xml", "utf-8",
+                        new FileInputStream(plotFile));
+            }
+            if ("/plot-dark.js".equals(path)) {
+                return new WebResourceResponse("text/javascript", "utf-8",
+                        getAssets().open("plot-dark.js"));
+            }
         } catch (IOException e) {
-            Log.w("MoA", "could not read asset " + name, e);
-            return "";
+            Log.w("MoA", "plot page: cannot open " + path, e);
         }
+        WebResourceResponse none = new WebResourceResponse("text/plain", "utf-8", null);
+        none.setStatusCodeAndReasonPhrase(404, "Not found");
+        return none;
     }
 
     @Override
@@ -259,7 +274,7 @@ public class HTMLActivity extends AppCompatActivity {
                         + "var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);"
                         + "g.drawImage(i,0,0,c.width,c.height);"
                         + "try{MOAPLOT.onImage(c.toDataURL('image/png'));}catch(e){MOAPLOT.onImage('');}};"
-                        + "i.src=window.moaOrig||p.src;"
+                        + "i.src='plot.svg';"
                         + "})()", null);
     }
 

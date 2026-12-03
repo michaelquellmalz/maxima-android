@@ -51,6 +51,10 @@ Current maintainer: **Michael Quellmalz**.
   or saved.
 * Plots appear in the worksheet (SVG); tap one to zoom, share, copy or save
   it as PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well.
+* Function templates from the suggestions (like wxMaxima): picking
+  `integrate` inserts `integrate(expr, x)`, the argument names to be
+  replaced; the suggestions show the argument lists from the manual.
+  Settings: off, or only the brackets.
 * Brackets and quotes are closed while typing (setting).
 * Light and dark theme (setting: as the system, light or dark). Formulas,
   plots and the manual follow it; plots keep their colours on a dark

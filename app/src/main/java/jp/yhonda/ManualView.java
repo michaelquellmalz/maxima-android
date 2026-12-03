@@ -267,6 +267,20 @@ final class ManualView {
     private boolean startVisitOnLoad;  // the page being loaded begins a visit
 
     /** Starts a visit at url, or at the page shown if url is null. */
+    /** Keeps the page, its history and this visit, e.g. for a light/dark switch. */
+    void saveState(android.os.Bundle out) {
+        webview.saveState(out);
+        out.putInt("manVisitStart", visitStart);
+    }
+
+    /** Shows the saved page again; false if there was none. */
+    boolean restoreState(android.os.Bundle in) {
+        if (in == null || webview.restoreState(in) == null) return false;
+        visitStart = in.getInt("manVisitStart", 0);
+        startVisitOnLoad = false;
+        return true;
+    }
+
     void startVisit(String url) {
         if (url == null || url.equals(webview.getUrl())) {
             startVisitOnLoad = false;

@@ -13,6 +13,7 @@
 # Output (in $OUT, default ./engine-out):
 #   assets/maxima-doc/index.html, *.html, manual.css, figures/*.png|gif|jpg
 #   assets/maxima-doc/function-index.txt  (function name -> page, for help)
+#   assets/maxima-doc/signatures.txt      (argument lists, for templates)
 # The pages load MathJax from the app (assets/mathjax, set up by
 # assets/manual-mathjax.js) instead of from a CDN, so they work offline.
 #
@@ -78,6 +79,9 @@ fi
 # name -> page table for "help" in the app (completion list, describe, ?)
 perl "$HERE/manual-index.pl" "$DEST/Function-and-Variable-Index.html" > "$DEST/function-index.txt"
 echo "$(wc -l < "$DEST/function-index.txt") entries in function-index.txt"
+# argument lists of the functions, for the completion's templates
+perl "$HERE/manual-signatures.pl" "$DEST"/*.html > "$DEST/signatures.txt"
+echo "$(wc -l < "$DEST/signatures.txt") functions in signatures.txt"
 
 du -sh "$DEST"
 echo "Manual build finished"

@@ -24,6 +24,21 @@
         app:iconSpaceReserved="false" />
     <SwitchPreferenceCompat
         android:defaultValue="true"
+        android:dependency="auto_completion_check_box_pref"
+        android:key="function_templates"
+        android:summary="@string/pref_templates_summary"
+        android:title="@string/pref_templates"
+        app:iconSpaceReserved="false" />
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:dependency="function_templates"
+        android:key="template_argument_names"
+        android:summaryOff="@string/pref_template_names_off"
+        android:summaryOn="@string/pref_template_names_on"
+        android:title="@string/pref_template_names"
+        app:iconSpaceReserved="false" />
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
         android:key="auto_close_brackets"
         android:summary="@string/pref_close_brackets_summary"
         android:title="@string/pref_close_brackets"

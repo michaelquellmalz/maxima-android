@@ -65,7 +65,15 @@ public class ManualActivity extends AppCompatActivity {
                 if (!manual.goBack()) toWorksheet(null);
             }
         });
-        manual.startVisit(getIntent().getStringExtra("url"));
+        if (!manual.restoreState(savedInstanceState)) {
+            manual.startVisit(getIntent().getStringExtra("url"));
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        manual.saveState(out);
     }
 
     @Override

@@ -98,7 +98,10 @@
   // Plots in the worksheet: their original (light) SVG data URL; in the
   // dark theme the image shows a copy with dark colours (plot-dark.js).
   var dark = false;
-  var plotImages = [];       // {img, light}
+  var plotImages = [];       // {img, light, removed}, oldest first
+  // Plot images kept in the page at most (characters of their data URLs);
+  // beyond that the oldest are replaced by a note (tap opens the plot).
+  var PLOT_BUDGET = 12000000;
 
   function showPlotImage(p) {
     var url = p.light;
@@ -108,6 +111,21 @@
 
   function forgetRemovedPlots() {
     plotImages = plotImages.filter(function (p) { return p.img.isConnected; });
+  }
+
+  function limitPlots() {
+    var total = 0;
+    plotImages.forEach(function (p) { total += p.light.length; });
+    while (total > PLOT_BUDGET && plotImages.length > 1) {
+      var p = plotImages.shift();
+      total -= p.light.length;
+      var div = p.img.parentNode;
+      if (div) {
+        div.removeChild(p.img);
+        div.className += ' placeholder';
+        div.textContent = p.removed;
+      }
+    }
   }
 
   function typeset(r) {
@@ -243,9 +261,10 @@
 
     /**
      * Plot number n: dataUrl is the SVG as a data: URL, or "" if it is too
-     * large to show here (then the text tooLarge is shown instead).
+     * large to show here (then the text tooLarge is shown instead); removed
+     * is shown if it is later taken out of the page to save memory.
      */
-    plot: function (n, dataUrl, tooLarge) {
+    plot: function (n, dataUrl, tooLarge, removed) {
       var div = document.createElement('div');
       div.className = 'plot';
       if (dataUrl) {
@@ -255,7 +274,7 @@
           img.onload = null;
           if (nearBottom()) scrollToEnd();
         };
-        plotImages.push({ img: img, light: dataUrl });
+        plotImages.push({ img: img, light: dataUrl, removed: removed || tooLarge });
         showPlotImage(plotImages[plotImages.length - 1]);
         div.appendChild(img);
       } else {
@@ -270,6 +289,7 @@
         endLine();
         sheet().appendChild(div);
       });
+      limitPlots();
     },
 
     /** Called once MathJax has started. */

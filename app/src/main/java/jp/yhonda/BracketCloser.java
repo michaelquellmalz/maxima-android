@@ -52,6 +52,21 @@ final class BracketCloser implements TextWatcher {
         enabled = on;
     }
 
+    /**
+     * Runs a change of the text made by the app (history, templates, a
+     * restored input), which must not count as typing: replacing "f" by
+     * the history entry "f(" would otherwise add ")".
+     */
+    void quietly(Runnable change) {
+        boolean was = changing;
+        changing = true;
+        try {
+            change.run();
+        } finally {
+            changing = was;
+        }
+    }
+
     @Override
     public void beforeTextChanged(CharSequence s, int start, int count, int after) {
         before = changing || !enabled ? null : s.subSequence(start, start + count).toString();

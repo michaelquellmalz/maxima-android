@@ -71,10 +71,12 @@ final class ExtraKeys {
 
     private final EditText edit;
     private final History history;
+    private final BracketCloser closer;
 
-    ExtraKeys(EditText edit, History history) {
+    ExtraKeys(EditText edit, History history, BracketCloser closer) {
         this.edit = edit;
         this.history = history;
+        this.closer = closer;
     }
 
     /**
@@ -205,7 +207,7 @@ final class ExtraKeys {
     private void showHistory(boolean older) {
         String s = older ? history.previous(edit.getText().toString()) : history.next();
         if (s != null) {
-            edit.setText(s);
+            closer.quietly(() -> edit.setText(s));
             edit.setSelection(s.length());
         }
     }

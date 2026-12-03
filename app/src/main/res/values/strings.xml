@@ -74,6 +74,7 @@
     <string name="worksheet_reset">(The worksheet display had to be restarted. Maxima is still running and keeps all variables and results.)</string>
     <string name="toast_plot_gone">This plot is no longer available.</string>
     <string name="plot_too_large">Plot too large to show here. Tap to open it.</string>
+    <string name="plot_removed">Plot taken out of the worksheet to save memory. Tap to open it.</string>
     <string name="toast_no_example">Tap an example in the manual first.</string>
     <string name="toast_last_example">That was the last line of the example.</string>
     <string name="toast_not_example">This is not a Maxima session example.</string>
@@ -115,6 +116,11 @@
     <string name="pref_extra_keys">Extra key row</string>
     <string name="pref_extra_keys_summary">Brackets, operators, newline and cursor keys above the input field</string>
     <string name="pref_completion">Auto completion</string>
+    <string name="pref_templates">Function templates</string>
+    <string name="pref_templates_summary">Choosing a function from the suggestions also inserts its arguments</string>
+    <string name="pref_template_names">Argument names in templates</string>
+    <string name="pref_template_names_on">integrate(expr, x): tap a name to replace it</string>
+    <string name="pref_template_names_off">integrate(): only the brackets</string>
     <string name="pref_close_brackets">Close brackets</string>
     <string name="pref_close_brackets_summary">Typing ( [ { or " also adds the closing one</string>
     <string name="pref_input_size">Input text size</string>
