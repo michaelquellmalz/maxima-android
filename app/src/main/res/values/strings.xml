@@ -12,6 +12,9 @@
     </string-array>
 
     <string name="app_name">Maxima on Android</string>
+    <!-- title of the worksheet screen: short / when there is room -->
+    <string name="title_main">Maxima</string>
+    <string name="title_main_long">Maxima computer algebra system</string>
     <string name="storage_insufficient_for_maxima_data">Maxima needs about 150 MB of free internal storage to install its data. Please free some space and start the app again.</string>
     <string name="deletion_of_existing_files__failed">Deletion of existing files failed.</string>
     <string name="install_in_progress">Installing…</string>
@@ -85,6 +88,8 @@
     <string name="key_right">Cursor right</string>
     <string name="key_up">Previous command</string>
     <string name="key_down">Next command</string>
+    <string name="key_more">More keys</string>
+    <string name="key_fewer">Fewer keys</string>
 
     <string name="pref_extra_keys">Extra key row</string>
     <string name="pref_extra_keys_summary">Brackets, operators, newline and cursor keys above the input field</string>

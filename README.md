@@ -44,8 +44,9 @@ Current maintainer: **Michael Quellmalz**.
   tablets.
 * MathJax 4 (offline, 12 MB) instead of MathJax 2.7 and jQuery Mobile
   (35 MB). Long formulas are broken across lines.
-* Extra key row: brackets, operators, `:`, `%pi`, `%e`, `%i`, `sqrt`,
-  newline, and cursor keys. ↑ and ↓ step through the command history.
+* Extra keys: parentheses, operators and cursor keys in one row; ▾ opens a
+  second row with brackets, `:`, `%pi`, `%e`, `%i`, `sqrt`, newline and more.
+  ↑ and ↓ step through the command history.
 * Results can be copied as Maxima input, as LaTeX or as an image, and shared
   or saved. Plots can be shared, copied or saved as PNG.
 * Manual one tap away (book icon), next to the worksheet on large screens.

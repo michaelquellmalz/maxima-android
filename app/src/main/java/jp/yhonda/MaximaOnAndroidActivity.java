@@ -47,6 +47,8 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
+import android.widget.TextView;
 import android.widget.LinearLayout;
 import android.widget.MultiAutoCompleteTextView;
 import android.widget.Toast;
@@ -56,6 +58,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.preference.PreferenceManager;
@@ -116,6 +119,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         Platform.edgeToEdge(this);
         setContentView(R.layout.main);
         Platform.setUpScreen(this);
+        updateTitle();
 
         plotFile = new File(getFilesDir(), "maxout.html");
         plotStamp = plotFile.lastModified();
@@ -332,8 +336,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         stopB = findViewById(R.id.stopB);
         stopB.setOnClickListener(v -> interruptMaxima());
 
-        new ExtraKeys(editText, history).build(
-                findViewById(R.id.symbolKeys), findViewById(R.id.cursorKeys));
+        new ExtraKeys(editText, history).build(findViewById(R.id.mainKeys),
+                findViewById(R.id.moreKeys), findViewById(R.id.moreKeysRow));
     }
 
     private void setInput(String text) {
@@ -763,7 +767,28 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu, menu);
+        // Manual and Settings: icon with a small label underneath
+        boolean labels = getResources().getConfiguration().screenWidthDp >= 340;
+        for (int id : new int[]{R.id.man, R.id.preference}) {
+            final MenuItem item = menu.findItem(id);
+            View v = item.getActionView();
+            if (v == null) continue;
+            ((ImageView) v.findViewById(R.id.actionIcon)).setImageDrawable(item.getIcon());
+            TextView label = v.findViewById(R.id.actionLabel);
+            label.setText(item.getTitle());
+            label.setVisibility(labels ? View.VISIBLE : View.GONE);
+            v.setContentDescription(item.getTitle());
+            TooltipCompat.setTooltipText(v, item.getTitle());
+            v.setOnClickListener(x -> onOptionsItemSelected(item));
+        }
         return true;
+    }
+
+    /** "Maxima", or the longer title when the app bar has room for it. */
+    private void updateTitle() {
+        if (getSupportActionBar() == null) return;
+        getSupportActionBar().setTitle(getResources().getConfiguration().screenWidthDp >= 600
+                ? R.string.title_main_long : R.string.title_main);
     }
 
     @Override
@@ -905,6 +930,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         super.onConfigurationChanged(newConfig);
         // e.g. a foldable was folded or the window made narrow
         if (isPaneOpen() && !isWide()) closeManualPane();
+        updateTitle();
+        invalidateOptionsMenu(); // labels under the app bar icons
     }
 
     @Override

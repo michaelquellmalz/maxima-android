@@ -18,6 +18,7 @@
 package jp.yhonda;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.text.Editable;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,19 +29,23 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
+import androidx.preference.PreferenceManager;
 
 /**
- * The row of extra keys above the input field: characters Maxima needs
- * often (hard to reach on phone keyboards), a newline key, and the cursor
- * keys, where up/down walk through the command history.
+ * The extra keys above the input field. The first row has the characters
+ * used most, a key that opens the second row, and the cursor keys (up/down
+ * walk through the command history); the second row has further characters
+ * Maxima needs (hard to reach on phone keyboards) and scrolls sideways.
+ * Whether the second row is open is remembered.
  */
 final class ExtraKeys {
 
     /** Label and text inserted. "|" in the text marks the cursor position. */
-    private static final String[][] SYMBOLS = {
-            {"(", "("}, {")", ")"}, {"[", "["}, {"]", "]"},
-            {"+", "+"}, {"−", "-"}, {"*", "*"}, {"/", "/"}, {"^", "^"},
-            {"=", "="}, {":", ":"}, {";", ";"}, {",", ","},
+    private static final String[][] MAIN = {
+            {"(", "("}, {")", ")"}, {"+", "+"}, {"−", "-"}, {"*", "*"}, {"/", "/"}, {"=", "="},
+    };
+    private static final String[][] MORE = {
+            {"[", "["}, {"]", "]"}, {"^", "^"}, {":", ":"}, {";", ";"}, {",", ","},
             {"↵", "\n"},
             {"$", "$"}, {"'", "'"}, {"\"", "\""}, {"%", "%"}, {"_", "_"},
             {"!", "!"}, {"<", "<"}, {">", ">"}, {"#", "#"},
@@ -48,6 +53,7 @@ final class ExtraKeys {
             {"π", "%pi"}, {"e", "%e"}, {"i", "%i"}, {"∞", "inf"},
             {"√", "sqrt(|)"},
     };
+    private static final String PREF_MORE = "extra_keys_more";
 
     interface History {
         /** Text for the previous (older) command, or null. */
@@ -65,24 +71,59 @@ final class ExtraKeys {
         this.history = history;
     }
 
-    void build(LinearLayout symbolRow, LinearLayout cursorRow) {
-        Context c = symbolRow.getContext();
-        symbolRow.removeAllViews();
-        for (String[] k : SYMBOLS) {
+    /**
+     * mainRow: keys share its width equally; moreRow: the second row's keys;
+     * moreContainer: what is shown or hidden for the second row.
+     */
+    void build(LinearLayout mainRow, LinearLayout moreRow, final View moreContainer) {
+        Context c = mainRow.getContext();
+        final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(c);
+        mainRow.removeAllViews();
+        for (String[] k : MAIN) {
+            final String insert = k[1];
+            mainRow.addView(equalWidth(makeKey(c, k[0], v -> insert(insert))));
+        }
+        final TextView toggle = makeKey(c, "", null, null, 0);
+        toggle.setOnClickListener(v -> {
+            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            boolean open = moreContainer.getVisibility() != View.VISIBLE;
+            prefs.edit().putBoolean(PREF_MORE, open).apply();
+            showMore(toggle, moreContainer, open);
+        });
+        showMore(toggle, moreContainer, prefs.getBoolean(PREF_MORE, false));
+        mainRow.addView(equalWidth(toggle));
+        mainRow.addView(equalWidth(makeKey(c, "←", v -> moveCursor(-1),
+                v -> { edit.setSelection(0); return true; }, R.string.key_left)));
+        mainRow.addView(equalWidth(makeKey(c, "↑", v -> showHistory(true), null, R.string.key_up)));
+        mainRow.addView(equalWidth(makeKey(c, "↓", v -> showHistory(false), null, R.string.key_down)));
+        mainRow.addView(equalWidth(makeKey(c, "→", v -> moveCursor(1),
+                v -> { edit.setSelection(edit.length()); return true; }, R.string.key_right)));
+
+        moreRow.removeAllViews();
+        for (String[] k : MORE) {
             final String insert = k[1];
             TextView key = makeKey(c, k[0], v -> insert(insert));
             if ("\n".equals(insert)) {
                 key.setContentDescription(c.getString(R.string.key_newline));
             }
-            symbolRow.addView(key);
+            moreRow.addView(key);
         }
-        cursorRow.removeAllViews();
-        cursorRow.addView(makeKey(c, "←", v -> moveCursor(-1),
-                v -> { edit.setSelection(0); return true; }, R.string.key_left));
-        cursorRow.addView(makeKey(c, "↑", v -> showHistory(true), null, R.string.key_up));
-        cursorRow.addView(makeKey(c, "↓", v -> showHistory(false), null, R.string.key_down));
-        cursorRow.addView(makeKey(c, "→", v -> moveCursor(1),
-                v -> { edit.setSelection(edit.length()); return true; }, R.string.key_right));
+    }
+
+    private static void showMore(TextView toggle, View moreContainer, boolean open) {
+        moreContainer.setVisibility(open ? View.VISIBLE : View.GONE);
+        toggle.setText(open ? "▴" : "▾");
+        toggle.setContentDescription(toggle.getContext().getString(
+                open ? R.string.key_fewer : R.string.key_more));
+    }
+
+    /** Lets a key of the first row take an equal share of its width. */
+    private static TextView equalWidth(TextView key) {
+        key.setMinWidth(0);
+        key.setMinimumWidth(0);
+        key.setPadding(0, 0, 0, 0);
+        key.setLayoutParams(new LinearLayout.LayoutParams(0, key.getLayoutParams().height, 1f));
+        return key;
     }
 
     private TextView makeKey(Context c, String label, View.OnClickListener click) {
@@ -105,10 +146,12 @@ final class ExtraKeys {
         key.setClickable(true);
         // keep the focus (and the soft keyboard) in the input field
         key.setFocusable(false);
-        key.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            click.onClick(v);
-        });
+        if (click != null) {
+            key.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                click.onClick(v);
+            });
+        }
         if (longClick != null) key.setOnLongClickListener(longClick);
         if (description != 0) key.setContentDescription(c.getString(description));
         key.setLayoutParams(new LinearLayout.LayoutParams(

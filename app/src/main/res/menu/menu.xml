@@ -5,7 +5,14 @@
         android:id="@+id/man"
         android:icon="@drawable/ic_manual"
         android:title="@string/menu_manual"
-        app:showAsAction="ifRoom" />
+        app:actionLayout="@layout/action_item"
+        app:showAsAction="always" />
+    <item
+        android:id="@+id/preference"
+        android:icon="@drawable/ic_settings"
+        android:title="@string/menu_preference"
+        app:actionLayout="@layout/action_item"
+        app:showAsAction="always" />
     <item android:id="@+id/graph" android:title="@string/menu_graph" />
     <item android:id="@+id/nextexample" android:title="@string/menu_next_sample" />
     <item android:id="@+id/loadscript" android:title="@string/menu_load_script" />
@@ -19,7 +26,6 @@
     <item android:id="@+id/clear" android:title="@string/menu_clear" />
     <item android:id="@+id/interrupt" android:title="@string/menu_interrupt" />
     <item android:id="@+id/restart" android:title="@string/menu_restart" />
-    <item android:id="@+id/preference" android:title="@string/menu_preference" />
     <item android:id="@+id/about" android:title="@string/menu_about" />
     <item android:id="@+id/debuginfo" android:title="@string/menu_debug_info" />
     <item android:id="@+id/quit" android:title="@string/menu_quit" />
