@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/man" android:title="@string/menu_manual" />
+    <item android:id="@+id/graph" android:title="@string/menu_graph" />
+    <item android:id="@+id/nextexample" android:title="@string/menu_next_sample" />
+    <item android:id="@+id/loadscript" android:title="@string/menu_load_script" />
+    <item android:id="@+id/session" android:title="@string/menu_session">
+        <menu>
+            <item android:id="@+id/save" android:title="@string/menu_session_save" />
+            <item android:id="@+id/restore" android:title="@string/menu_session_restore" />
+            <item android:id="@+id/playback" android:title="@string/menu_session_playback" />
+        </menu>
+    </item>
+    <item android:id="@+id/clear" android:title="@string/menu_clear" />
+    <item android:id="@+id/interrupt" android:title="@string/menu_interrupt" />
+    <item android:id="@+id/restart" android:title="@string/menu_restart" />
+    <item android:id="@+id/preference" android:title="@string/menu_preference" />
+    <item android:id="@+id/about" android:title="@string/menu_about" />
+    <item android:id="@+id/debuginfo" android:title="@string/menu_debug_info" />
+    <item android:id="@+id/quit" android:title="@string/menu_quit" />
+</menu>

@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About Maxima on Android</title>
+<style>
+  body { font-family: sans-serif; line-height: 1.5; margin: 0 auto; padding: 16px;
+         max-width: 44em; color: #222; background: #fff; }
+  h1 { font-size: 1.4em; } h2 { font-size: 1.15em; margin-top: 1.6em; }
+  code, pre { font-family: monospace; background: #f2f2f2; border-radius: 3px; }
+  code { padding: 0 3px; } pre { padding: 8px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; vertical-align: top; padding: 4px 8px 4px 0;
+           border-bottom: 1px solid #ddd; }
+  a { color: #1565c0; }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e6e6e6; background: #121212; }
+    code, pre { background: #2a2a2a; } td, th { border-color: #333; }
+    a { color: #90caf9; }
+  }
+</style>
+</head>
+<body>
+<h1>Maxima on Android</h1>
+
+<p>The <a href="https://maxima.sourceforge.io/">Maxima</a> computer algebra
+system on your phone or tablet: symbolic and numeric calculation, plots, and
+most of Maxima's add-on packages, working offline.</p>
+
+<p>The app was created by <b>Yasuaki Honda</b> (2012–2019). This version
+continues his work with a current Maxima and support for current Android
+devices.</p>
+
+<h2>Using the app</h2>
+<ul>
+  <li>Type a command and press <b>Enter</b>. A <code>;</code> is added if the
+    command does not end with <code>;</code> or <code>$</code>.</li>
+  <li>The key row above the keyboard has brackets, operators and cursor keys.
+    <b>↑</b> and <b>↓</b> step through earlier commands; long-press <b>←</b>
+    or <b>→</b> to jump to the start or end of the input.</li>
+  <li>Tap an earlier input to edit it again. Tap a result to copy it as Maxima
+    input, as LaTeX or as an image, or to share or save it.</li>
+  <li>Plots (<code>plot2d</code>, <code>plot3d</code>, <code>draw2d</code>,
+    <code>draw3d</code>, …) open in their own window, where you can share,
+    copy or save them as images.</li>
+  <li><b>Manual</b> in the menu opens Maxima's reference manual. Tap an example
+    in it to run it, and use <b>Next example</b> for its following lines.</li>
+  <li><b>Stop</b> (or <b>Interrupt computation</b>) stops a long calculation.
+    <b>Restart Maxima</b> starts a fresh session.</li>
+  <li><b>Load script file</b> runs a <code>.mac</code> file with
+    <code>batch</code>. A file <code>maxima-init.mac</code> in the app's
+    files directory is loaded at start-up.</li>
+</ul>
+
+<h2>Limits</h2>
+<ul>
+  <li>There is no C compiler on the phone. <code>compile()</code> and
+    <code>translate()</code> work, but produce slower bytecode.</li>
+  <li>The packages <code>lapack</code> and <code>cobyla</code> cannot be
+    loaded yet: their functions are too large for the bytecode compiler.</li>
+  <li><code>describe</code> and <code>?</code> do not work: use the manual
+    instead.</li>
+</ul>
+
+<h2>Components</h2>
+<table>
+  <tr><th>Component</th><th>Licence</th></tr>
+  <tr><td>This app</td>
+      <td>GNU GPL version 2 or later:
+        <a href="../licenses/app/COPYING.txt">COPYING</a></td></tr>
+  <tr><td><a href="https://maxima.sourceforge.io/">Maxima</a> 5.50.0</td>
+      <td>GNU GPL: <a href="../licenses/maxima/COPYING.txt">COPYING</a>,
+        <a href="../licenses/maxima/AUTHORS.txt">AUTHORS</a></td></tr>
+  <tr><td><a href="https://ecl.common-lisp.dev/">Embeddable Common Lisp</a> 26.5.5</td>
+      <td>GNU LGPL version 2.1 or later:
+        <a href="../licenses/ecl/COPYING.txt">COPYING</a>,
+        <a href="../licenses/ecl/LICENSE.txt">LICENSE</a></td></tr>
+  <tr><td>GNU MP (part of ECL)</td>
+      <td>GNU LGPL version 3 or GPL version 2:
+        <a href="../licenses/ecl/gmp/COPYING.LESSERv3.txt">LGPLv3</a>,
+        <a href="../licenses/ecl/gmp/COPYINGv2.txt">GPLv2</a>,
+        <a href="../licenses/ecl/gmp/COPYINGv3.txt">GPLv3</a></td></tr>
+  <tr><td>Boehm-Demers-Weiser garbage collector (part of ECL)</td>
+      <td>MIT-style: <a href="../licenses/ecl/bdwgc/LICENSE.txt">LICENSE</a></td></tr>
+  <tr><td><a href="http://www.gnuplot.info/">gnuplot</a> 6.0.6 (unmodified)</td>
+      <td>gnuplot licence: <a href="../licenses/gnuplot/Copyright.txt">Copyright</a></td></tr>
+  <tr><td><a href="https://www.mathjax.org/">MathJax</a> 4.1.3 with the
+        New Computer Modern based font</td>
+      <td>Apache License 2.0: <a href="../mathjax/LICENSE">LICENSE</a></td></tr>
+  <tr><td>AndroidX and Material Components libraries</td>
+      <td>Apache License 2.0: <a href="../mathjax/LICENSE">LICENSE</a></td></tr>
+</table>
+
+<h2>Source code</h2>
+<p>The source code of the app and the build scripts are at
+<a href="https://github.com/michaelquellmalz/maxima-android">github.com/michaelquellmalz/maxima-android</a>.
+Each release there also carries the exact source code of Maxima, ECL and
+gnuplot that it was built from, as the GPL requires.</p>
+
+<p>This program comes with ABSOLUTELY NO WARRANTY. It is free software, and
+you may redistribute it under the terms of the GNU General Public License,
+version 2 or later.</p>
+</body>
+</html>

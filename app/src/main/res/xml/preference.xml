@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="extra_keys"
+        android:summary="@string/pref_extra_keys_summary"
+        android:title="@string/pref_extra_keys"
+        app:iconSpaceReserved="false" />
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="auto_completion_check_box_pref"
+        android:title="@string/pref_completion"
+        app:iconSpaceReserved="false" />
+    <ListPreference
+        android:defaultValue="en"
+        android:entries="@array/manualLanguages"
+        android:entryValues="@array/manualLanguageValues"
+        android:key="manLang"
+        android:title="@string/pref_manual_language"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+    <ListPreference
+        android:defaultValue="18"
+        android:entries="@array/fontSize"
+        android:entryValues="@array/fontSize"
+        android:key="fontSize1"
+        android:title="@string/pref_input_size"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+    <ListPreference
+        android:defaultValue="18"
+        android:entries="@array/fontSize"
+        android:entryValues="@array/fontSize"
+        android:key="fontSize2"
+        android:title="@string/pref_result_size"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+</PreferenceScreen>

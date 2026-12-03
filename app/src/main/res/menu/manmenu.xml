@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/gomaxima"
+        android:title="@string/man_back_to_maxima"
+        app:showAsAction="ifRoom|withText" />
+    <item android:id="@+id/man_contents" android:title="@string/man_contents" />
+    <item android:id="@+id/man_bigger" android:title="@string/man_bigger" />
+    <item android:id="@+id/man_smaller" android:title="@string/man_smaller" />
+    <item android:id="@+id/man_online" android:title="@string/man_online" />
+</menu>

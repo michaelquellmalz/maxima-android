@@ -1,0 +1,84 @@
+plugins {
+    id 'com.android.application'
+}
+
+def maximaVersion = providers.gradleProperty('maximaVersion').get()
+// CI passes -PversionCode=<run number> so every test build can be installed
+// over the previous one and the app notices that it was updated.
+def appVersionCode = providers.gradleProperty('versionCode').getOrElse('100').toInteger()
+
+android {
+    namespace = 'jp.yhonda'
+    compileSdk = 37
+
+    defaultConfig {
+        applicationId = providers.gradleProperty('appId').get()
+        minSdk = 24
+        targetSdk = 36
+        versionCode = appVersionCode
+        versionName = "4.0.0-dev"
+        buildConfigField "String", "MAXIMA_VERSION", "\"${maximaVersion}\""
+        ndk {
+            abiFilters.add('arm64-v8a')
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    // The engine (Maxima, ECL, gnuplot, manual) is built by engine/*.sh into
+    // ../engine-out; it is not stored in git.
+    sourceSets {
+        main {
+            jniLibs.srcDir('../engine-out/jniLibs')
+            assets.srcDir('../engine-out/assets')
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // Install the executables (lib*.so) as real files in
+            // nativeLibraryDir so the app can run them.
+            useLegacyPackaging = true
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // A fixed, public test key so each test build can be installed over the
+    // previous one. It is NOT used for releases (those use a private key).
+    signingConfigs {
+        debug {
+            storeFile = file('debug.keystore')
+            storePassword = 'android'
+            keyAlias = 'androiddebugkey'
+            keyPassword = 'android'
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig = signingConfigs.debug
+        }
+        release {
+            minifyEnabled = false
+        }
+    }
+
+    lint {
+        abortOnError = false
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.8.0'
+    implementation 'androidx.activity:activity:1.13.0'
+    implementation 'androidx.core:core:1.19.1'
+    implementation 'androidx.webkit:webkit:1.18.0'
+    implementation 'androidx.preference:preference:1.2.1'
+    implementation 'com.google.android.material:material:1.14.0'
+}

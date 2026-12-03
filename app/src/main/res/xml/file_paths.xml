@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Images (formulas, plots) shared with other apps. -->
+<paths>
+    <cache-path name="images" path="images/" />
+</paths>

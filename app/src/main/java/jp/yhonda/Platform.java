@@ -1,0 +1,190 @@
+/*
+    This file is part of MaximaOnAndroid.
+
+    MaximaOnAndroid is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 2 of the License, or
+    (at your option) any later version.
+
+    MaximaOnAndroid is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with MaximaOnAndroid.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package jp.yhonda;
+
+import android.app.Activity;
+import android.content.Context;
+import android.os.Build;
+import android.view.View;
+
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * Locations of the bundled engine and helpers that depend on the Android
+ * version. The engine executables are shipped as lib*.so files so that
+ * Android installs them in nativeLibraryDir, the only directory from which
+ * apps targeting Android 10+ may execute files.
+ */
+public final class Platform {
+    public static final String MAXIMA_EXE = "libmaxima.so";
+    public static final String GNUPLOT_EXE = "libgnuplot.so";
+    public static final String STDERR_LOG = "maxima-stderr.log";
+    public static final String STARTUP_LOG = "maxima-startup.log";
+
+    private Platform() {
+    }
+
+    public static String nativeDir(Context c) {
+        return c.getApplicationInfo().nativeLibraryDir;
+    }
+
+    public static File maximaExecutable(Context c) {
+        return new File(nativeDir(c), MAXIMA_EXE);
+    }
+
+    public static File gnuplotExecutable(Context c) {
+        return new File(nativeDir(c), GNUPLOT_EXE);
+    }
+
+    public static File eclDir(Context c) {
+        return new File(c.getFilesDir(), "ecl");
+    }
+
+    public static String primaryAbi() {
+        return Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "unknown";
+    }
+
+    /** Environment for running Maxima and gnuplot. */
+    public static Map<String, String> engineEnvironment(Context c) {
+        Map<String, String> env = new HashMap<>();
+        String filesDir = c.getFilesDir().getAbsolutePath();
+        env.put("LD_LIBRARY_PATH", nativeDir(c));
+        env.put("ECLDIR", eclDir(c).getAbsolutePath() + "/");
+        env.put("HOME", filesDir);
+        env.put("TMPDIR", c.getCacheDir().getAbsolutePath());
+        env.put("MAXIMA_TEMPDIR", filesDir);
+        env.put("MAXIMA_USERDIR", filesDir + "/maxima-user");
+        env.put("LANG", "C.UTF-8");
+        // init.lisp makes Maxima run this gnuplot for plot2d/plot3d/draw
+        File gnuplot = gnuplotExecutable(c);
+        if (gnuplot.exists()) {
+            env.put("MOA_GNUPLOT", gnuplot.getAbsolutePath());
+        }
+        return env;
+    }
+
+    /**
+     * Apps targeting Android 15+ are drawn edge to edge. Keep the content
+     * clear of the navigation bar, display cut-outs and the keyboard.
+     */
+    public static void applyWindowInsets(Activity activity) {
+        applyWindowInsets(activity, false);
+    }
+
+    /** padTop: also keep clear of the status bar (screens without an app bar). */
+    public static void applyWindowInsets(Activity activity, final boolean padTop) {
+        View content = activity.findViewById(android.R.id.content);
+        if (content == null) return;
+        ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
+            v.setPadding(bars.left, padTop ? bars.top : 0, bars.right,
+                    Math.max(bars.bottom, ime.bottom));
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(content);
+    }
+
+    /**
+     * gnuplot's canvas output refers to its JavaScript helpers by a path
+     * compiled into gnuplot; point those references at the copies installed
+     * from assets/gnuplot-js.zip.
+     */
+    public static void fixGnuplotJsPaths(Context c, File html) {
+        try {
+            byte[] data = new byte[(int) html.length()];
+            int off = 0, n;
+            try (FileInputStream in = new FileInputStream(html)) {
+                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) {
+                    off += n;
+                }
+            }
+            String page = new String(data, 0, off, StandardCharsets.UTF_8);
+            String jsDir = "file://" + c.getFilesDir() + "/additions/gnuplot/js/";
+            String fixed = page.replaceAll(
+                    "(src|href)=\"[^\"]*?([A-Za-z_]+\\.(js|css|png))\"", "$1=\"" + jsDir + "$2\"");
+            if (!fixed.equals(page)) {
+                try (FileOutputStream out = new FileOutputStream(html)) {
+                    out.write(fixed.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+        } catch (IOException e) {
+            android.util.Log.w("MoA", "could not adjust gnuplot page", e);
+        }
+    }
+
+    /** Text the user can paste into a bug report. */
+    public static String debugInfo(Context c, String extra) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("App: ").append(BuildConfig.APPLICATION_ID).append(' ')
+                .append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE)
+                .append("), Maxima ").append(BuildConfig.MAXIMA_VERSION).append('\n');
+        sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append(", Android ").append(Build.VERSION.RELEASE)
+                .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("ABIs: ").append(Arrays.toString(Build.SUPPORTED_ABIS)).append('\n');
+        sb.append("nativeLibraryDir: ").append(nativeDir(c)).append('\n');
+        File[] libs = new File(nativeDir(c)).listFiles();
+        if (libs == null) {
+            sb.append("  (cannot list)\n");
+        } else {
+            for (File f : libs) {
+                sb.append("  ").append(f.getName()).append(' ').append(f.length())
+                        .append(f.canExecute() ? " exec" : " no-exec").append('\n');
+            }
+        }
+        sb.append("filesDir: ");
+        String[] files = c.getFilesDir().list();
+        sb.append(files == null ? "(empty)" : Arrays.toString(files)).append('\n');
+        if (extra != null && !extra.isEmpty()) {
+            sb.append("Note: ").append(extra).append('\n');
+        }
+        sb.append("--- ").append(STARTUP_LOG).append(" ---\n");
+        sb.append(tail(new File(c.getFilesDir(), STARTUP_LOG), 3000));
+        sb.append("--- ").append(STDERR_LOG).append(" (end) ---\n");
+        sb.append(tail(new File(c.getFilesDir(), STDERR_LOG), 6000));
+        return sb.toString();
+    }
+
+    private static String tail(File f, int maxBytes) {
+        if (!f.exists()) return "(no log)\n";
+        try (RandomAccessFile raf = new RandomAccessFile(f, "r")) {
+            long len = raf.length();
+            long start = Math.max(0, len - maxBytes);
+            byte[] buf = new byte[(int) (len - start)];
+            raf.seek(start);
+            raf.readFully(buf);
+            return new String(buf, "UTF-8");
+        } catch (Exception e) {
+            return "(cannot read log: " + e + ")\n";
+        }
+    }
+}

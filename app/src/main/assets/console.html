@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<!--
+    Maxima on Android: the worksheet in which inputs and results are shown.
+    This file is part of MaximaOnAndroid (GNU GPL version 2 or later).
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maxima on Android</title>
+<link rel="stylesheet" href="console.css">
+<script>
+  window.MathJax = {
+    loader: {
+      paths: { fonts: 'file:///android_asset/mathjax/fonts' },
+      load: ['[tex]/textmacros', '[tex]/verb']
+    },
+    tex: {
+      packages: { '[+]': ['textmacros', 'verb'] },
+      // Maxima's TeX output is plain TeX/AMS; unknown macros are shown
+      // in red instead of making the whole result fail.
+      formatError: function (jax, err) { return jax.formatError(err); }
+    },
+    svg: {
+      fontCache: 'local',        // each formula is a self-contained SVG
+      displayOverflow: 'linebreak' // break long results to fit the screen
+    },
+    // No MathJax menu and no speech/braille generation: they are not used
+    // here, cost memory and start a Web Worker that cannot load from
+    // file:// pages.
+    options: {
+      enableMenu: false,
+      enableExplorer: false,
+      enableSpeech: false,
+      enableBraille: false,
+      enableEnrichment: false,
+      enableComplexity: false,
+      a11y: { speech: false, braille: false },
+      menuOptions: {
+        settings: {
+          enrich: false, speech: false, braille: false,
+          collapsible: false, assistiveMml: false
+        }
+      }
+    },
+    startup: {
+      typeset: false,
+      ready: function () {
+        MathJax.startup.defaultReady();
+        MathJax.startup.promise.then(function () { moa.mathReady(); });
+      }
+    }
+  };
+</script>
+<script src="mathjax/tex-svg.js" async></script>
+<script src="console.js"></script>
+</head>
+<body>
+<div id="sheet"></div>
+<div id="end"></div>
+</body>
+</html>

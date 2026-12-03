@@ -1,0 +1,177 @@
+name: Build
+
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  GRADLE_VERSION: '9.9.3'
+
+jobs:
+  engine:
+    name: Engine (ECL + Maxima + gnuplot + manual)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v7
+
+      # The engine takes a long time to build, so it is cached and only
+      # rebuilt when the engine scripts or the Maxima version change.
+      - name: Restore engine from cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: engine-out
+          key: engine-${{ hashFiles('engine/**', 'gradle.properties') }}-v2
+
+      - name: Install build tools
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool texinfo patchelf zip file
+
+      - name: Build ECL and Maxima for Android
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          echo "Using NDK at $ANDROID_NDK_LATEST_HOME"
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-engine.sh
+
+      - name: Build gnuplot for Android
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-gnuplot.sh
+
+      - name: Build the Maxima manual
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash engine/build-manual.sh
+
+      # The GPL asks that the source of the bundled binaries is available
+      # with them: keep the exact upstream tarballs next to the engine.
+      - name: Collect upstream sources
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p engine-out/sources
+          cp engine-build/src/*.tgz engine-build/src/*.tar.gz engine-out/sources/
+          ls -la engine-out/sources
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-logs
+          path: |
+            engine-build/round.log
+            engine-build/**/config.log
+          if-no-files-found: ignore
+
+      - name: Upload engine
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine
+          path: |
+            engine-out
+            !engine-out/sources
+          retention-days: 7
+
+      - name: Upload engine sources
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-sources
+          path: engine-out/sources
+          retention-days: 30
+
+  app:
+    name: App (APK)
+    needs: engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download engine
+        uses: actions/download-artifact@v8
+        with:
+          name: engine
+          path: engine-out
+
+      - name: Check engine
+        run: |
+          ls -la engine-out/jniLibs/arm64-v8a engine-out/assets
+          test -f engine-out/jniLibs/arm64-v8a/libmaxima.so
+          test -f engine-out/jniLibs/arm64-v8a/libgnuplot.so
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Build test APK
+        run: gradle assembleDebug -PversionCode=${{ github.run_number }} --stacktrace
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk "dist/maxima-android-test-${{ github.run_number }}.apk"
+          ls -la dist
+
+      - name: Upload test APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: maxima-android-test-apk
+          path: dist/*.apk
+          retention-days: 30
+
+  # Pushing a tag such as v4.0.0-test1 publishes the test APK (and the exact
+  # sources of the bundled engine) as a GitHub pre-release.
+  prerelease:
+    name: Pre-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [engine, app]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: maxima-android-test-apk
+          path: dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: engine-sources
+          path: dist/sources
+
+      - name: Bundle sources
+        run: |
+          git archive --format=tar.gz --prefix=maxima-android/ -o dist/sources/maxima-android-app-source.tar.gz HEAD
+          tar -C dist -czf dist/corresponding-source.tar.gz sources
+          ls -la dist
+
+      - uses: softprops/action-gh-release@v3
+        with:
+          prerelease: true
+          files: |
+            dist/*.apk
+            dist/corresponding-source.tar.gz
+          body: |
+            Test build for private testing, signed with the public test key
+            (installs over earlier test builds, not over Play/F-Droid builds).
+
+            `corresponding-source.tar.gz` holds the app source and the exact
+            upstream sources (Maxima, ECL, gnuplot) of the bundled binaries.

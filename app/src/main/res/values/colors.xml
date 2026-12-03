@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#2979ff</color>
+    <color name="primaryDark">#304ffe</color>
+    <color name="accent">#4ebffa</color>
+    <color name="sheet_background">#FFFFFF</color>
+    <color name="keys_background">#F1F3F4</color>
+    <color name="key_text">#202124</color>
+    <color name="divider">#DADCE0</color>
+</resources>

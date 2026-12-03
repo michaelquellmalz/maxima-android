@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Values are the directory names in assets/maxima-doc. -->
+    <string-array name="manualLanguages">
+        <item>English</item>
+        <item>Deutsch</item>
+        <item>Español</item>
+        <item>日本語</item>
+        <item>Português</item>
+        <item>Português (Brasil)</item>
+        <item>Русский</item>
+    </string-array>
+    <string-array name="manualLanguageValues">
+        <item>en</item>
+        <item>de</item>
+        <item>es</item>
+        <item>ja</item>
+        <item>pt</item>
+        <item>pt_BR</item>
+        <item>ru</item>
+    </string-array>
+
+    <string-array name="fontSize">
+        <item>12</item>
+        <item>14</item>
+        <item>16</item>
+        <item>18</item>
+        <item>20</item>
+        <item>24</item>
+        <item>28</item>
+        <item>32</item>
+    </string-array>
+
+    <string name="app_name">Maxima on Android</string>
+    <string name="storage_insufficient_for_maxima_data">Maxima needs about 150 MB of free internal storage to install its data. Please free some space and start the app again.</string>
+    <string name="deletion_of_existing_files__failed">Deletion of existing files failed.</string>
+    <string name="install_in_progress">Installing…</string>
+    <string name="install_failure">The installation did not complete. Use \"Copy debug info\" and report the problem, or reinstall the app.</string>
+    <string name="OK">OK</string>
+    <string name="installer_title">Maxima installer</string>
+    <string name="install_instructions">Unpacking the Maxima data (about 100 MB). This happens after the app is installed or updated.</string>
+    <string name="install_additions">Installing plotting support</string>
+    <string name="install_maxima_data">Installing Maxima data</string>
+    <string name="install_maxima_binary">Installing the Lisp runtime</string>
+    <string name="man_back_to_maxima">Maxima</string>
+    <string name="man_contents">Contents</string>
+    <string name="man_bigger">Larger text</string>
+    <string name="man_smaller">Smaller text</string>
+    <string name="man_online">Online manual</string>
+    <string name="title_manual">Maxima %1$s manual</string>
+    <string name="title_plot">Plot</string>
+    <string name="menu_about">About</string>
+    <string name="menu_graph">Show last plot</string>
+    <string name="menu_load_script">Load script file</string>
+    <string name="menu_manual">Manual</string>
+    <string name="menu_quit">Quit</string>
+    <string name="menu_session">Session</string>
+    <string name="menu_session_save">Save</string>
+    <string name="menu_session_restore">Restore</string>
+    <string name="menu_session_playback">Playback</string>
+    <string name="menu_preference">Settings</string>
+    <string name="menu_next_sample">Next example</string>
+    <string name="menu_clear">Clear screen</string>
+    <string name="menu_interrupt">Interrupt computation</string>
+    <string name="menu_restart">Restart Maxima</string>
+    <string name="menu_debug_info">Copy debug info</string>
+    <string name="confirm_restart">Restart Maxima? All variables and results of this session are lost.</string>
+    <string name="restarting">Restarting Maxima…</string>
+    <string name="toast_no_graph">No plot to show yet.</string>
+    <string name="toast_no_example">Tap an example in the manual first.</string>
+    <string name="toast_last_example">That was the last line of the example.</string>
+    <string name="toast_not_example">This is not a Maxima session example.</string>
+    <string name="toast_not_running">Maxima is not running.</string>
+    <string name="toast_cannot_interrupt">Could not interrupt Maxima. Use \"Restart Maxima\" if it does not respond.</string>
+    <string name="toast_copied">Copied</string>
+    <string name="toast_image_failed">Could not create the image.</string>
+    <string name="toast_image_saved">Image saved</string>
+    <string name="startup_error_title">Maxima stopped</string>
+    <string name="error_no_engine">This build of the app does not contain the Maxima engine.</string>
+    <string name="error_start">Could not start Maxima: %1$s</string>
+    <string name="error_stopped">Maxima stopped unexpectedly (exit code %1$s). Restart it to continue; the results of this session are lost.</string>
+    <string name="error_startup_exit">Maxima stopped during start-up (exit code %1$s).\n\nOutput:\n%2$s</string>
+    <string name="toast_debug_info_copied">Debug info copied. Paste it into your bug report.</string>
+    <string name="enter">Enter</string>
+    <string name="stop">Stop</string>
+    <string name="input_hint">Maxima command</string>
+    <string name="error_loading_script_file">Could not load the script file.</string>
+    <string name="script_file_too_large">File too large: scripts must be smaller than 10 MB.</string>
+
+    <string name="result_insert">Insert into input</string>
+    <string name="result_copy_text">Copy as Maxima input</string>
+    <string name="result_copy_latex">Copy as LaTeX</string>
+    <string name="result_copy_image">Copy as image</string>
+    <string name="result_share_image">Share as image</string>
+    <string name="result_save_image">Save as image</string>
+    <string name="share_image">Share image</string>
+    <string name="copy_image">Copy image</string>
+    <string name="save_image">Save image</string>
+
+    <string name="key_newline">New line</string>
+    <string name="key_left">Cursor left</string>
+    <string name="key_right">Cursor right</string>
+    <string name="key_up">Previous command</string>
+    <string name="key_down">Next command</string>
+
+    <string name="pref_extra_keys">Extra key row</string>
+    <string name="pref_extra_keys_summary">Brackets, operators, newline and cursor keys above the input field</string>
+    <string name="pref_completion">Auto completion</string>
+    <string name="pref_manual_language">Manual language</string>
+    <string name="pref_input_size">Input text size</string>
+    <string name="pref_result_size">Result formula size</string>
+</resources>

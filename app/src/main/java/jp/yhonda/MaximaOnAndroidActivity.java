@@ -1,0 +1,795 @@
+/*
+    Copyright 2012, 2013, 2014, 2015, 2016, 2017 Yasuaki Honda (yasuaki.honda@gmail.com)
+    This file is part of MaximaOnAndroid.
+
+    MaximaOnAndroid is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 2 of the License, or
+    (at your option) any later version.
+
+    MaximaOnAndroid is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with MaximaOnAndroid.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package jp.yhonda;
+
+import android.annotation.SuppressLint;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.provider.OpenableColumns;
+import android.text.InputType;
+import android.util.Log;
+import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.MultiAutoCompleteTextView;
+import android.widget.Toast;
+
+import androidx.activity.OnBackPressedCallback;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.preference.PreferenceManager;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
+
+public class MaximaOnAndroidActivity extends AppCompatActivity implements MaximaSession.Listener {
+    private static final String TAG = "MoA";
+    private static final String CONSOLE_URL = "file:///android_asset/console.html";
+    private static final long SCRIPT_MAX_SIZE = 10_000_000L;
+
+    private WebView webview;
+    private MultiAutoCompleteTextView editText;
+    private Button enterB;
+    private Button stopB;
+    private MaximaSession session;
+    private CommandHistory history;
+
+    private boolean pageReady;
+    private final List<String> pendingJs = new ArrayList<>();
+    private boolean started;                 // first prompt seen
+    private final StringBuilder startupText = new StringBuilder();
+
+    private File plotFile;
+    private long plotStamp;
+
+    // manual examples ("Next example")
+    private String[] exampleCommands;
+    private int exampleIndex;
+
+    // PNG export of results: request id -> action
+    private int nextPngRequest = 1;
+    private int pendingPngRequest;
+    private String pendingPngAction;
+    private byte[] pngToSave;
+
+    private ActivityResultLauncher<Intent> installerLauncher;
+    private ActivityResultLauncher<Intent> manualLauncher;
+    private ActivityResultLauncher<String[]> openScriptLauncher;
+    private ActivityResultLauncher<String> savePngLauncher;
+
+    @Override
+    public void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        PreferenceManager.setDefaultValues(this, R.xml.preference, false);
+        setContentView(R.layout.main);
+        Platform.applyWindowInsets(this);
+
+        plotFile = new File(getFilesDir(), "maxout.html");
+        plotStamp = plotFile.lastModified();
+        history = new CommandHistory(this);
+
+        registerLaunchers();
+        setUpWebView();
+        setUpInput();
+
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                // Keep the Maxima session: just move the app to the background.
+                moveTaskToBack(true);
+            }
+        });
+
+        if (needsInstall()) {
+            Intent intent = new Intent(this, MOAInstallerActivity.class);
+            intent.putExtra("version", BuildConfig.MAXIMA_VERSION);
+            installerLauncher.launch(intent);
+        } else {
+            startMaxima();
+        }
+    }
+
+    private void registerLaunchers() {
+        installerLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    if (result.getResultCode() == RESULT_OK) {
+                        getSharedPreferences("maxima", MODE_PRIVATE).edit()
+                                .putString("installStamp", installStamp()).apply();
+                        startMaxima();
+                    } else {
+                        new AlertDialog.Builder(this)
+                                .setTitle(R.string.installer_title)
+                                .setMessage(R.string.install_failure)
+                                .setPositiveButton(R.string.menu_debug_info,
+                                        (d, w) -> { copyDebugInfo("install failed"); finish(); })
+                                .setNegativeButton(R.string.menu_quit, (d, w) -> finish())
+                                .setCancelable(false)
+                                .show();
+                    }
+                });
+        manualLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    Intent data = result.getData();
+                    if (result.getResultCode() == RESULT_OK && data != null) {
+                        String cmd = data.getStringExtra("maxima command");
+                        if (cmd != null) copyExample(cmd);
+                    }
+                });
+        openScriptLauncher = registerForActivityResult(
+                new ActivityResultContracts.OpenDocument(), uri -> {
+                    if (uri != null) loadScript(uri);
+                });
+        savePngLauncher = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("image/png"), uri -> {
+                    if (uri != null && pngToSave != null) ImageExport.writeTo(this, uri, pngToSave);
+                    pngToSave = null;
+                });
+    }
+
+    /** Data must be (re)installed after every app update. */
+    private boolean needsInstall() {
+        String stamp = getSharedPreferences("maxima", MODE_PRIVATE).getString("installStamp", "");
+        File filesDir = getFilesDir();
+        return !stamp.equals(installStamp())
+                || !Platform.eclDir(this).exists()
+                || !new File(filesDir, "init.lisp").exists()
+                || !new File(filesDir, "maxima-" + BuildConfig.MAXIMA_VERSION).exists();
+    }
+
+    private String installStamp() {
+        long updated = 0;
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            updated = pi.lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException ignored) {
+        }
+        return BuildConfig.VERSION_CODE + ":" + updated + ":" + BuildConfig.MAXIMA_VERSION;
+    }
+
+    // ------------------------------------------------------------ web view
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private void setUpWebView() {
+        webview = findViewById(R.id.webView1);
+        WebSettings s = webview.getSettings();
+        s.setJavaScriptEnabled(true);
+        // The page and MathJax are assets; nothing else is loaded.
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setSupportZoom(true);
+        webview.addJavascriptInterface(new Bridge(), "MOA");
+        webview.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                if (!CONSOLE_URL.equals(url) || pageReady) return;
+                pageReady = true;
+                applyDisplayPreferences();
+                for (String js : pendingJs) webview.evaluateJavascript(js, null);
+                pendingJs.clear();
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                openExternal(request.getUrl());
+                return true;
+            }
+        });
+        webview.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage cm) {
+                Log.d(TAG, "console: " + cm.message() + " (" + cm.sourceId() + ":" + cm.lineNumber() + ")");
+                return true;
+            }
+        });
+        webview.loadUrl(CONSOLE_URL);
+    }
+
+    /** Calls a function of the page with string/number arguments. */
+    private void js(String function, Object... args) {
+        StringBuilder sb = new StringBuilder(function).append('(');
+        for (int i = 0; i < args.length; i++) {
+            if (i > 0) sb.append(',');
+            Object a = args[i];
+            sb.append(a instanceof Number ? a.toString() : JSONObject.quote(String.valueOf(a)));
+        }
+        sb.append(')');
+        String script = sb.toString();
+        if (pageReady) {
+            webview.evaluateJavascript(script, null);
+        } else {
+            pendingJs.add(script);
+        }
+    }
+
+    private void openExternal(Uri uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (android.content.ActivityNotFoundException e) {
+            Toast.makeText(this, uri.toString(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Called by console.js (on a WebView thread). */
+    private final class Bridge {
+        @JavascriptInterface
+        public void reuseInput(final String text) {
+            runOnUiThread(() -> setInput(text));
+        }
+
+        @JavascriptInterface
+        public void resultTapped(final int index) {
+            runOnUiThread(() -> showResultMenu(index));
+        }
+
+        @JavascriptInterface
+        public void onPng(final int requestId, final String dataUrl) {
+            runOnUiThread(() -> pngReady(requestId, dataUrl));
+        }
+
+        @JavascriptInterface
+        public void onPngError(final int requestId, final String error) {
+            runOnUiThread(() -> {
+                Log.w(TAG, "PNG export failed: " + error);
+                Toast.makeText(MaximaOnAndroidActivity.this, R.string.toast_image_failed,
+                        Toast.LENGTH_LONG).show();
+            });
+        }
+    }
+
+    // ------------------------------------------------------------ input
+
+    private void setUpInput() {
+        editText = findViewById(R.id.editText1);
+        // Wraps over several lines (newline key), but the keyboard shows a
+        // "send" key that runs the command.
+        editText.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editText.setHorizontallyScrolling(false);
+        editText.setMaxLines(6);
+        editText.setRawInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editText.setOnEditorActionListener((v, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE
+                    || actionId == EditorInfo.IME_ACTION_GO
+                    || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
+                if (event == null || event.getAction() == KeyEvent.ACTION_DOWN) submit();
+                return true;
+            }
+            return false;
+        });
+        // Hardware keyboard: Enter runs the command, Shift+Enter is a newline.
+        editText.setOnKeyListener((v, keyCode, event) -> {
+            if (keyCode != KeyEvent.KEYCODE_ENTER && keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                return false;
+            }
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                if (event.isShiftPressed()) {
+                    int pos = Math.max(0, editText.getSelectionStart());
+                    editText.getText().insert(pos, "\n");
+                } else {
+                    submit();
+                }
+            }
+            return true;
+        });
+        editText.setTokenizer(new MaximaTokenizer());
+        editText.setAdapter(new ArrayAdapter<>(this,
+                android.R.layout.simple_dropdown_item_1line,
+                getResources().getStringArray(R.array.MaximaCompletionList)));
+
+        enterB = findViewById(R.id.enterB);
+        enterB.setOnClickListener(v -> submit());
+        stopB = findViewById(R.id.stopB);
+        stopB.setOnClickListener(v -> interruptMaxima());
+
+        new ExtraKeys(editText, history).build(
+                findViewById(R.id.symbolKeys), findViewById(R.id.cursorKeys));
+    }
+
+    private void setInput(String text) {
+        editText.setText(text);
+        editText.setSelection(text.length());
+        editText.requestFocus();
+    }
+
+    private void submit() {
+        String cmd = editText.getText().toString();
+        if (cmd.trim().isEmpty()) return;
+        if (session == null || !session.isRunning()) {
+            Toast.makeText(this, R.string.toast_not_running, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        history.add(cmd);
+        cmd = addTerminator(cmd);
+        js("moa.input", cmd);
+        plotStamp = plotFile.lastModified();
+        session.send(cmd);
+        editText.setText("");
+        updateBusy();
+    }
+
+    /** Adds ";" unless the input already ends with ";" or "$". */
+    static String addTerminator(String cmd) {
+        String t = cmd.replaceAll("\\s+$", "");
+        if (t.isEmpty() || t.endsWith(";") || t.endsWith("$") || t.startsWith(":lisp")) {
+            return t;
+        }
+        return t + ";";
+    }
+
+    private void updateBusy() {
+        boolean busy = session != null && session.isRunning() && session.isBusy();
+        stopB.setVisibility(busy ? View.VISIBLE : View.GONE);
+    }
+
+    // ------------------------------------------------------------ Maxima
+
+    private void startMaxima() {
+        if (!Platform.maximaExecutable(this).exists()) {
+            showStartupError(getString(R.string.error_no_engine));
+            return;
+        }
+        started = false;
+        startupText.setLength(0);
+        session = new MaximaSession(this, this);
+        try {
+            session.start();
+        } catch (IOException e) {
+            Log.e(TAG, "Could not start Maxima", e);
+            session = null;
+            showStartupError(getString(R.string.error_start, e.toString()));
+            return;
+        }
+        updateBusy();
+    }
+
+    private void restartMaxima() {
+        if (session != null) session.stop();
+        session = null;
+        js("moa.text", "\n" + getString(R.string.restarting) + "\n");
+        startMaxima();
+    }
+
+    private void interruptMaxima() {
+        if (session == null || !session.interrupt()) {
+            Toast.makeText(this, R.string.toast_cannot_interrupt, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onText(String text) {
+        if (!started) {
+            startupText.append(text);
+            // Messages about loading the start-up file and ECL modules.
+            text = text.replaceAll("(?m)^(;;; Loading .*|loadfile: loading .*init\\.lisp\\.?"
+                    + "|read and interpret .*init\\.lisp)\\n?", "");
+            if (text.isEmpty()) return;
+        }
+        js("moa.text", text);
+    }
+
+    @Override
+    public void onResult(String label, String tex, String text) {
+        js("moa.result", label, tex, text);
+    }
+
+    @Override
+    public void onPrompt(String prompt) {
+        if (!started) {
+            started = true;
+            writeStartupLog();
+        }
+        js("moa.prompt", prompt);
+        updateBusy();
+        checkForPlot();
+    }
+
+    @Override
+    public void onExit(Integer exitCode) {
+        updateBusy();
+        if (session != null && session.quitRequested()) {
+            finishAndRemoveTask();
+            return;
+        }
+        if (isFinishing() || isDestroyed()) return;
+        String msg = started
+                ? getString(R.string.error_stopped, String.valueOf(exitCode))
+                : getString(R.string.error_startup_exit, String.valueOf(exitCode),
+                tail(startupText.toString(), 1500));
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.startup_error_title)
+                .setMessage(msg)
+                .setPositiveButton(R.string.menu_restart, (d, w) -> restartMaxima())
+                .setNeutralButton(R.string.menu_debug_info, (d, w) -> copyDebugInfo(msg))
+                .setNegativeButton(R.string.menu_quit, (d, w) -> finish())
+                .show();
+    }
+
+    private static String tail(String s, int n) {
+        return s.length() > n ? s.substring(s.length() - n) : s;
+    }
+
+    private void writeStartupLog() {
+        try (FileOutputStream out = new FileOutputStream(new File(getFilesDir(), Platform.STARTUP_LOG))) {
+            out.write(startupText.toString().getBytes("UTF-8"));
+        } catch (IOException e) {
+            Log.w(TAG, "could not write start-up log", e);
+        }
+    }
+
+    private void showStartupError(final String message) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.startup_error_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.menu_debug_info, (d, w) -> copyDebugInfo(message))
+                .setNegativeButton(R.string.menu_quit, (d, w) -> finish())
+                .setCancelable(false)
+                .show();
+    }
+
+    private void copyDebugInfo(String note) {
+        ImageExport.copyText(this, "Maxima debug info", Platform.debugInfo(this, note));
+        Toast.makeText(this, R.string.toast_debug_info_copied, Toast.LENGTH_LONG).show();
+    }
+
+    // ------------------------------------------------------------ plots
+
+    private void checkForPlot() {
+        if (plotFile.exists() && plotFile.lastModified() != plotStamp) {
+            plotStamp = plotFile.lastModified();
+            showGraph();
+        }
+    }
+
+    private void showGraph() {
+        if (!plotFile.exists()) {
+            Toast.makeText(this, R.string.toast_no_graph, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Platform.fixGnuplotJsPaths(this, plotFile);
+        plotStamp = plotFile.lastModified();
+        Intent intent = new Intent(this, HTMLActivity.class);
+        intent.putExtra("url", Uri.fromFile(plotFile).toString());
+        intent.putExtra("plot", true);
+        startActivity(intent);
+    }
+
+    // ------------------------------------------------------------ results
+
+    private void showResultMenu(final int index) {
+        webview.evaluateJavascript("moa.resultData(" + index + ")", json -> {
+            final String tex;
+            final String text;
+            try {
+                // evaluateJavascript returns a JSON-encoded string
+                Object v = new org.json.JSONTokener(json).nextValue();
+                if (!(v instanceof String)) return;
+                Object data = new org.json.JSONTokener((String) v).nextValue();
+                if (!(data instanceof JSONObject)) return;
+                JSONObject o = (JSONObject) data;
+                tex = o.optString("tex");
+                text = o.optString("text");
+            } catch (JSONException e) {
+                return;
+            }
+            js("moa.select", index);
+            String[] items = {
+                    getString(R.string.result_insert),
+                    getString(R.string.result_copy_text),
+                    getString(R.string.result_copy_latex),
+                    getString(R.string.result_copy_image),
+                    getString(R.string.result_share_image),
+                    getString(R.string.result_save_image),
+            };
+            new AlertDialog.Builder(this)
+                    .setTitle(text.length() > 80 ? text.substring(0, 77) + "…" : text)
+                    .setItems(items, (d, which) -> {
+                        switch (which) {
+                            case 0:
+                                insertAtCursor(text);
+                                break;
+                            case 1:
+                                ImageExport.copyText(this, "Maxima", text);
+                                break;
+                            case 2:
+                                ImageExport.copyText(this, "LaTeX", tex);
+                                break;
+                            case 3:
+                                requestPng(index, "copy");
+                                break;
+                            case 4:
+                                requestPng(index, "share");
+                                break;
+                            default:
+                                requestPng(index, "save");
+                                break;
+                        }
+                    })
+                    .setOnDismissListener(d -> js("moa.select", -1))
+                    .show();
+        });
+    }
+
+    private void insertAtCursor(String text) {
+        int start = Math.max(0, Math.min(editText.getSelectionStart(), editText.getSelectionEnd()));
+        int end = Math.max(0, Math.max(editText.getSelectionStart(), editText.getSelectionEnd()));
+        editText.getText().replace(start, end, text);
+        editText.setSelection(start + text.length());
+        editText.requestFocus();
+    }
+
+    private void requestPng(int index, String action) {
+        pendingPngRequest = nextPngRequest++;
+        pendingPngAction = action;
+        js("moa.renderPng", index, pendingPngRequest, 3);
+    }
+
+    private void pngReady(int requestId, String dataUrl) {
+        if (requestId != pendingPngRequest) return;
+        byte[] png = ImageExport.decodeDataUrl(dataUrl);
+        if (png == null) {
+            Toast.makeText(this, R.string.toast_image_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        String name = ImageExport.fileName("maxima-formula");
+        switch (pendingPngAction) {
+            case "copy":
+                ImageExport.copyImage(this, png, name);
+                break;
+            case "share":
+                ImageExport.shareImage(this, png, name);
+                break;
+            default:
+                pngToSave = png;
+                savePngLauncher.launch(name);
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------ examples
+
+    /** Takes the "(%i1) cmd ... (%o1) ..." text of a manual example. */
+    private void copyExample(String example) {
+        List<String> cmds = new ArrayList<>();
+        for (String part : example.split("\\(%i\\d+\\)")) {
+            String cmd = part;
+            int o = cmd.indexOf("(%o");
+            if (o >= 0) cmd = cmd.substring(0, o);
+            cmd = cmd.trim().replaceAll("\\s*\\n\\s*", " ");
+            int semi = Math.max(cmd.lastIndexOf(';'), cmd.lastIndexOf('$'));
+            if (semi > 0) cmd = cmd.substring(0, semi + 1);
+            if (!cmd.isEmpty()) cmds.add(cmd);
+        }
+        if (cmds.isEmpty()) return;
+        exampleCommands = cmds.toArray(new String[0]);
+        exampleIndex = 0;
+        nextExample();
+    }
+
+    private void nextExample() {
+        if (exampleCommands == null) {
+            Toast.makeText(this, R.string.toast_no_example, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        setInput(exampleCommands[exampleIndex]);
+        exampleIndex++;
+        if (exampleIndex == exampleCommands.length) {
+            exampleCommands = null;
+            Toast.makeText(this, R.string.toast_last_example, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    // ------------------------------------------------------------ scripts
+
+    private void loadScript(Uri uri) {
+        String name = displayName(uri);
+        if (name == null || !name.matches("[A-Za-z0-9._-]+")) name = "script.mac";
+        File dir = new File(getFilesDir(), "maxima-user");
+        dir.mkdirs();
+        File target = new File(dir, name);
+        try (InputStream in = getContentResolver().openInputStream(uri);
+             OutputStream out = new FileOutputStream(target)) {
+            if (in == null) throw new IOException("cannot open " + uri);
+            byte[] buf = new byte[64 * 1024];
+            long total = 0;
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                total += n;
+                if (total > SCRIPT_MAX_SIZE) {
+                    Toast.makeText(this, R.string.script_file_too_large, Toast.LENGTH_LONG).show();
+                    target.delete();
+                    return;
+                }
+                out.write(buf, 0, n);
+            }
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "loading script failed", e);
+            Toast.makeText(this, R.string.error_loading_script_file, Toast.LENGTH_LONG).show();
+            return;
+        }
+        setInput("batch(\"" + target.getAbsolutePath() + "\");");
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor c = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (RuntimeException ignored) {
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------ settings
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        applyInputPreferences();
+        if (pageReady) applyDisplayPreferences();
+    }
+
+    private SharedPreferences prefs() {
+        return PreferenceManager.getDefaultSharedPreferences(this);
+    }
+
+    private static int intPref(SharedPreferences p, String key, int def) {
+        try {
+            return Integer.parseInt(p.getString(key, String.valueOf(def)));
+        } catch (NumberFormatException | ClassCastException e) {
+            return def;
+        }
+    }
+
+    private void applyInputPreferences() {
+        SharedPreferences p = prefs();
+        editText.setTextSize(intPref(p, "fontSize1", 18));
+        editText.setThreshold(p.getBoolean("auto_completion_check_box_pref", true) ? 2 : 1000);
+        LinearLayout keys = findViewById(R.id.extraKeys);
+        keys.setVisibility(p.getBoolean("extra_keys", true) ? View.VISIBLE : View.GONE);
+    }
+
+    private void applyDisplayPreferences() {
+        int size = intPref(prefs(), "fontSize2", 18);
+        js("moa.setMathSize", size);
+        js("moa.setTextSize", Math.max(10, Math.round(size * 0.85f)));
+    }
+
+    // ------------------------------------------------------------ menu
+
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.menu, menu);
+        return true;
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem interrupt = menu.findItem(R.id.interrupt);
+        if (interrupt != null) interrupt.setEnabled(session != null && session.isBusy());
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.about) {
+            Intent intent = new Intent(this, HTMLActivity.class);
+            intent.putExtra("url", "file:///android_asset/About_MoA/index.html");
+            startActivity(intent);
+        } else if (id == R.id.preference) {
+            startActivity(new Intent(this, MoAPreferenceActivity.class));
+        } else if (id == R.id.graph) {
+            showGraph();
+        } else if (id == R.id.quit) {
+            quit();
+        } else if (id == R.id.nextexample) {
+            nextExample();
+        } else if (id == R.id.man) {
+            showManual();
+        } else if (id == R.id.save) {
+            runCommand("ssave();");
+        } else if (id == R.id.restore) {
+            runCommand("srestore();");
+        } else if (id == R.id.playback) {
+            runCommand("playback();");
+        } else if (id == R.id.loadscript) {
+            openScriptLauncher.launch(new String[]{"*/*"});
+        } else if (id == R.id.clear) {
+            js("moa.clear");
+        } else if (id == R.id.interrupt) {
+            interruptMaxima();
+        } else if (id == R.id.restart) {
+            new AlertDialog.Builder(this)
+                    .setMessage(R.string.confirm_restart)
+                    .setPositiveButton(R.string.menu_restart, (d, w) -> restartMaxima())
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        } else if (id == R.id.debuginfo) {
+            copyDebugInfo(null);
+        } else {
+            return super.onOptionsItemSelected(item);
+        }
+        return true;
+    }
+
+    private void runCommand(String cmd) {
+        setInput(cmd);
+        submit();
+    }
+
+    private void showManual() {
+        String url = ManualActivity.manualUrl(this);
+        if (url == null) {
+            openExternal(Uri.parse(ManualActivity.ONLINE_MANUAL));
+            return;
+        }
+        Intent intent = new Intent(this, ManualActivity.class);
+        intent.putExtra("url", url);
+        manualLauncher.launch(intent);
+    }
+
+    private void quit() {
+        if (session != null && session.isRunning()) {
+            session.send("quit();");
+            // in case Maxima does not react
+            webview.postDelayed(() -> {
+                if (!isFinishing()) finishAndRemoveTask();
+            }, 1500);
+        } else {
+            finishAndRemoveTask();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        // Do not leave a Maxima process behind.
+        if (session != null) session.stop();
+        webview.removeJavascriptInterface("MOA");
+        webview.destroy();
+        super.onDestroy();
+    }
+}

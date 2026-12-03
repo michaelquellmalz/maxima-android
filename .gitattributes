@@ -1,0 +1,7 @@
+* text=auto
+*.sh text eol=lf
+*.patch text eol=lf
+*.lisp text eol=lf
+*.keystore binary
+*.zip binary
+*.png binary

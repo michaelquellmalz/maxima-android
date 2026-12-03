@@ -1,0 +1,115 @@
+# Maxima on Android (revival)
+
+An effort to bring **Maxima on Android** back: the full Maxima computer
+algebra system on Android phones and tablets, with formulas rendered by
+MathJax.
+
+The original app was written by **Yasuaki Honda** (2012–2019) and is no
+longer on Google Play. This repository continues his work from
+[YasuakiHonda/Maxima-on-Android-AS](https://github.com/YasuakiHonda/Maxima-on-Android-AS).
+His original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
+
+## Status: early development, test builds only
+
+| Part | State |
+|---|---|
+| Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | build scripts written; start-up file tested with a desktop build |
+| Plotting: gnuplot 6.0.6, HTML5 canvas output | build script written |
+| Maxima manual (en, de, es, ja, pt, pt_BR, ru), offline | built in CI |
+| App for Android 7–16 (minSdk 24, target API 36) | written, not yet tested on devices |
+| `lapack`, `cobyla` packages | do not load (too large for ECL's bytecode compiler) |
+| QEPCAD, 32-bit ARM, x86_64 | not yet |
+
+## What changed compared with the original
+
+**Engine**
+* Built from source by `engine/build-engine.sh` (ECL and Maxima),
+  `engine/build-gnuplot.sh` and `engine/build-manual.sh`, instead of
+  shipping 2018-era 32-bit binaries. Versions and checksums are pinned in
+  the scripts; the Maxima version is `maximaVersion` in `gradle.properties`.
+* Executables are packaged as `lib*.so`, so Android installs them in
+  `nativeLibraryDir`. Android 10 and later forbid running files the app
+  unpacked itself, which is what the old app did.
+* `compile()` and share packages that compile themselves (`draw`,
+  `distrib`, …) use ECL's bytecode compiler, since there is no C compiler on
+  the phone.
+* `init.lisp` rewritten. The 5.41-era workarounds were dropped (the old file
+  is in `docs/`). `system()` and gnuplot run through Android's shell, and
+  results are sent to the app as TeX plus one-line input form.
+
+**App**
+* Rewritten for current Android: AndroidX, edge-to-edge layout, predictive
+  back, no permissions, works in portrait, landscape, split screen and on
+  tablets.
+* MathJax 4 (offline, 12 MB) instead of MathJax 2.7 and jQuery Mobile
+  (35 MB). Long formulas are broken across lines.
+* Extra key row: brackets, operators, `:`, `:=`, `%pi`, `%e`, `%i`, `sqrt`,
+  newline, and cursor keys. ↑ and ↓ step through the command history.
+* Results can be copied as Maxima input, as LaTeX or as an image, and shared
+  or saved. Plots can be shared, copied or saved as PNG.
+* Stop button to interrupt a computation, Restart Maxima, and
+  "Copy debug info" for bug reports.
+
+## Building
+
+Everything builds on GitHub Actions (`.github/workflows/build.yml`):
+
+1. **engine** job: builds ECL, Maxima, gnuplot and the HTML manual for
+   Android with the NDK. It is slow (an hour or more) but cached until
+   something in `engine/` or `gradle.properties` changes.
+2. **app** job: builds the test APK with Gradle.
+
+The test APK appears under **Actions → (a run) → Artifacts →
+maxima-android-test-apk**. Pushing a tag `v*` also creates a GitHub
+pre-release with the APK and the corresponding source code.
+
+To build locally you need Linux (or WSL) with the Android NDK, a C compiler,
+`make`, `texinfo`, `zip` and `libtool`, then:
+
+```sh
+export ANDROID_NDK_HOME=/path/to/ndk
+./engine/build-engine.sh     # ECL + Maxima        -> engine-out/
+./engine/build-gnuplot.sh    # gnuplot             -> engine-out/
+./engine/build-manual.sh     # manual (optional)   -> engine-out/assets/maxima-doc
+gradle assembleDebug         # Gradle 9.9, JDK 17, Android SDK 37
+```
+
+## Signing
+
+`app/debug.keystore` is a **public test key**, committed on purpose so every
+test build installs over the previous one. Releases must be signed with a
+private key that is never committed.
+
+## Before a public release (F-Droid, Google Play)
+
+* Choose the final application ID (`appId` in `gradle.properties`) and
+  name. `jp.yhonda` belongs to the original Play listing.
+* Release signing key, privacy policy (the app collects nothing), store
+  listing and screenshots.
+* F-Droid builds everything from source. MathJax is bundled as prebuilt
+  JavaScript from its npm release, which F-Droid may ask to be rebuilt or
+  documented. The Gradle wrapper JAR is not committed.
+* Test on several devices: phone and tablet, Android 7 to 16.
+
+## Licence
+
+This app: GNU General Public License, version 2 or (at your option) any
+later version; see [COPYING](COPYING).
+
+Bundled components keep their own licences:
+
+| Component | Licence |
+|---|---|
+| Maxima | GPL |
+| ECL | LGPL 2.1 or later |
+| GMP (in ECL) | LGPL 3 or GPL 2 |
+| Boehm GC (in ECL) | MIT-style |
+| gnuplot (unmodified) | gnuplot licence |
+| MathJax and its fonts | Apache 2.0 |
+| AndroidX, Material Components | Apache 2.0 |
+
+The licence texts are in the APK and linked from the app's About page.
+Because Maxima is GPL, every distributed APK must come with its
+corresponding source code. The CI collects the exact upstream source
+archives (artifact `engine-sources`), and each tagged pre-release includes
+them as `corresponding-source.tar.gz`, together with this repository.

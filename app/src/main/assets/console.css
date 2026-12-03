@@ -1,0 +1,74 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  background: #fff;
+  color: #000;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  font-family: sans-serif;
+  font-size: 16px;
+  padding: 6px 8px 24px 8px;
+  overflow-wrap: anywhere;
+}
+#sheet {
+  white-space: pre-wrap;
+  font-family: monospace;
+  font-size: 0.9em;
+  line-height: 1.35;
+}
+.prompt {
+  color: #b00;
+}
+.input {
+  color: #00c;
+  font-weight: bold;
+  cursor: pointer;
+}
+.input:active, .result:active {
+  background: #e3ecff;
+}
+.result {
+  display: flex;
+  align-items: center;
+  margin: 4px 0;
+  white-space: normal;
+  font-family: serif;
+  cursor: pointer;
+  border-radius: 4px;
+}
+.result .label {
+  flex: none;
+  color: #b00;
+  font-family: monospace;
+  font-size: 0.9em;
+  margin-right: 0.6em;
+  min-width: 3.5em;
+}
+.result .math {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-x: auto;
+  font-size: var(--math-size, 18px);
+}
+.result .math mjx-container {
+  margin: 0.2em 0 !important;
+}
+.result .fallback {
+  font-family: monospace;
+  white-space: pre-wrap;
+}
+.result.selected {
+  background: #d7e3ff;
+}
+@media (prefers-color-scheme: dark) {
+  html, body { background: #121212; color: #e6e6e6; }
+  .prompt, .result .label { color: #ff8a80; }
+  .input { color: #8ab4ff; }
+  .input:active, .result:active, .result.selected { background: #2a3550; }
+}
+.trimmed {
+  color: #888;
+  font-style: italic;
+  margin: 4px 0;
+}

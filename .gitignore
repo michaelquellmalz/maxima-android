@@ -1,0 +1,15 @@
+.gradle/
+build/
+app/build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+# engine build output (rebuilt by engine/*.sh or GitHub Actions)
+engine-build/
+engine-out/
+# signing material must never be committed
+*.jks
+*.keystore
+keystore.properties
+!app/debug.keystore
