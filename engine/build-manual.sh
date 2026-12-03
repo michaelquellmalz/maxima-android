@@ -81,7 +81,12 @@ perl "$HERE/manual-index.pl" "$DEST/Function-and-Variable-Index.html" > "$DEST/f
 echo "$(wc -l < "$DEST/function-index.txt") entries in function-index.txt"
 # argument lists of the functions, for the completion's templates
 perl "$HERE/manual-signatures.pl" "$DEST"/*.html > "$DEST/signatures.txt"
-echo "$(wc -l < "$DEST/signatures.txt") functions in signatures.txt"
+N=$(wc -l < "$DEST/signatures.txt")
+echo "$N functions in signatures.txt"
+# about 1900 with Maxima 5.50; far fewer means the HTML markup has changed
+if [ "$N" -lt 1000 ]; then
+  echo "::warning::only $N function signatures found: check engine/manual-signatures.pl against this texinfo's HTML"
+fi
 
 du -sh "$DEST"
 echo "Manual build finished"

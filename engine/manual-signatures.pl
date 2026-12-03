@@ -22,15 +22,17 @@ my (%sigs, %seen, @order);
 for my $file (sort @ARGV) {
   open(my $fh, '<:encoding(UTF-8)', $file) or die "$file: $!";
   local $/; my $page = <$fh>; close $fh;
-  while ($page =~ /<dt class="deffnx? [^"]*"[^>]*>(.*?)<\/dt>/gs) {
+  # Definition lines: <dt class="deffn ..."> (texinfo 7.2 adds classes such
+  # as "def-line" that 7.1 does not write, so the class is matched loosely).
+  while ($page =~ /<dt\b[^>]*\bclass="(?:[^"]*\s)?deffnx?(?:\s[^"]*)?"[^>]*>(.*?)<\/dt>/gs) {
     my $dt = $1;
-    next unless $dt =~ /<strong class="def-name">(.*?)<\/strong>(.*)$/s;
+    next unless $dt =~ /<strong\b[^>]*>(.*?)<\/strong>(.*)$/s;
     my ($name, $rest) = (plain($1), $2);
     next if $name eq '' || $name =~ /\s/;
-    $rest =~ s/<a class="copiable-link".*$//s;
+    $rest =~ s/<a\b[^>]*class="copiable[^"]*".*$//s;
     # several forms are given as "<br> <b>name</b> (args)" each
-    for my $part (split /<br>/, $rest) {
-      $part =~ s/<b class="b">.*?<\/b>//g;
+    for my $part (split /<br\s*\/?>/, $rest) {
+      $part =~ s/<b\b[^>]*>.*?<\/b>//g;
       my $args = plain($part);
       next unless $args =~ /^\(.*\)$/;
       next if $seen{"$name\t$args"}++;

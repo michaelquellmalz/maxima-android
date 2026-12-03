@@ -151,6 +151,24 @@ final class ManualView {
 
     private boolean dark;
 
+    /*
+     * Opened at an entry (page.html#anchor): the viewport and styles added
+     * above, and the formulas typeset after the page has loaded, move the
+     * entry; go to it again (after the next layout, and when MathJax is
+     * done), unless the reader has touched the page meanwhile.
+     */
+    private static final String KEEP_ANCHOR =
+            "if(window.moaReaderMoved===undefined){window.moaReaderMoved=false;"
+            + "['touchstart','wheel','keydown','mousedown'].forEach(function(e){"
+            + "addEventListener(e,function(){window.moaReaderMoved=true;},{passive:true});});"
+            + "addEventListener('hashchange',function(){window.moaReaderMoved=false;});}"
+            + "var go=function(){if(window.moaReaderMoved||!location.hash)return;"
+            + "var t;try{t=document.getElementById(decodeURIComponent(location.hash.substring(1)));}"
+            + "catch(e){return;}if(t)t.scrollIntoView();};"
+            + "requestAnimationFrame(function(){requestAnimationFrame(go);});"
+            + "if(window.MathJax&&MathJax.startup&&MathJax.startup.promise)"
+            + "MathJax.startup.promise.then(go);";
+
     /** Shows the manual in the dark (or light) theme. */
     void setDark(boolean on) {
         dark = on;
@@ -223,6 +241,7 @@ final class ManualView {
                                 + "st.textContent='" + PAGE_CSS + "';"
                                 + "document.head.appendChild(st);"
                                 + "document.documentElement.classList.toggle('moa-dark'," + dark + ");"
+                                + KEEP_ANCHOR
                                 + "var s=document.createElement('script');"
                                 + "s.src='" + ASSET_URL + "copyExample.js';"
                                 + "document.head.appendChild(s);})()", null);

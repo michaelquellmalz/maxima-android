@@ -299,9 +299,15 @@
 ;;; file_name; such plots are only saved, not shown.)
 (defvar *moa-svg-term*
   "set term svg size 560,420 font \",15\" enhanced background rgb \"white\"")
+;;; gnuplot is started with libgnuplot-setuid.so loaded first (passed in
+;;; MOA_GNUPLOT_PRELOAD): Android kills gnuplot for its setuid call
+;;; otherwise (see engine/gnuplot-setuid.c).
 (moa-try
-  (let ((gp (si:getenv "MOA_GNUPLOT")))
-    (when gp (setq $gnuplot_command gp)))
+  (let ((gp (si:getenv "MOA_GNUPLOT"))
+        (pre (si:getenv "MOA_GNUPLOT_PRELOAD")))
+    (when gp
+      (setq $gnuplot_command
+            (if pre (format nil "LD_PRELOAD=~a ~a" pre gp) gp))))
   ($set_plot_option '((mlist) $plot_format $gnuplot))
   ($set_plot_option '((mlist) $svg_file "@FILESDIR@/maxout.svg"))
   ($set_plot_option `((mlist) $gnuplot_svg_term_command ,*moa-svg-term*)))

@@ -10,11 +10,13 @@
 #
 # Output (in $OUT, default ./engine-out):
 #   jniLibs/<abi>/libgnuplot.so     the gnuplot executable
+#   jniLibs/<abi>/libgnuplot-setuid.so  loaded before it (gnuplot-setuid.c)
 #   assets/licenses/gnuplot/        gnuplot's Copyright file
 #
 # Usage: ANDROID_NDK_HOME=/path/to/ndk ./engine/build-gnuplot.sh
 
 set -euo pipefail
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 GNUPLOT_VERSION=${GNUPLOT_VERSION:-6.0.6}
 GNUPLOT_SHA256=${GNUPLOT_SHA256:-9d39d8499c9533550144092375aac45ba8bf0c18c9cee50897fe411b6d93004e}
@@ -77,6 +79,17 @@ for lib in $NEEDED; do
   esac
 done
 rm -f "$OUT/assets/gnuplot-js.zip"
+
+# gnuplot calls setuid(getuid()) at start, which Android's seccomp filter
+# for apps punishes with "Bad system call". Instead of changing gnuplot, a
+# small library loaded before it (LD_PRELOAD) answers that call.
+SHIM="$OUT/jniLibs/$ABI/libgnuplot-setuid.so"
+"$TC/bin/${TRIPLE}${API}-clang" -O2 -fPIC -shared \
+  -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
+  -o "$SHIM" "$HERE/gnuplot-setuid.c"
+"$TC/bin/llvm-strip" --strip-unneeded "$SHIM"
+"$TC/bin/llvm-nm" -D --defined-only "$SHIM" | grep -q ' T setuid$' \
+  || die "libgnuplot-setuid.so does not define setuid"
 
 mkdir -p "$OUT/assets/licenses/gnuplot"
 cp "$WORK/src/gnuplot-$GNUPLOT_VERSION/Copyright" "$OUT/assets/licenses/gnuplot/Copyright.txt"

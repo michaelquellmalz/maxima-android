@@ -58,10 +58,30 @@
       }
     });
   }
+  // Opened at an entry (page.html#anchor): the browser keeps the entry in
+  // view while the page loads, but the formulas are typeset after that and
+  // push it down. So go to it again when they are done, unless the reader
+  // has touched or scrolled the page meanwhile.
+  // (The app does the same after it has added its styles to the page:
+  // ManualView; window.moaReaderMoved is shared with it.)
+  window.moaReaderMoved = false;
+  ['touchstart', 'wheel', 'keydown', 'mousedown'].forEach(function (ev) {
+    window.addEventListener(ev, function () { window.moaReaderMoved = true; }, { passive: true });
+  });
+  window.addEventListener('hashchange', function () { window.moaReaderMoved = false; });
+  function keepAnchor() {
+    if (window.moaReaderMoved || !location.hash) return;
+    var id;
+    try { id = decodeURIComponent(location.hash.substring(1)); } catch (e) { return; }
+    var t = document.getElementById(id);
+    if (t) t.scrollIntoView();
+  }
+
   mj.startup = mj.startup || {};
   var pageReady = mj.startup.pageReady;
   mj.startup.pageReady = function () {
     markRawMath();
-    return pageReady ? pageReady() : MathJax.startup.defaultPageReady();
+    var p = pageReady ? pageReady() : MathJax.startup.defaultPageReady();
+    return Promise.resolve(p).then(function (r) { keepAnchor(); return r; });
   };
 })();

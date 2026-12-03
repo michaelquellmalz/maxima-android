@@ -37,6 +37,9 @@ Current maintainer: **Michael Quellmalz**.
 * `init.lisp` rewritten. The 5.41-era workarounds were dropped (the old file
   is in `docs/`). `system()` and gnuplot run through Android's shell, and
   results are sent to the app as TeX plus one-line input form.
+* gnuplot is the unmodified release. Its start-up `setuid(getuid())` is
+  forbidden for Android apps ("Bad system call"), so a tiny library
+  (`engine/gnuplot-setuid.c`) is preloaded that answers that call.
 
 **App**
 * Rewritten for current Android: AndroidX, edge-to-edge layout, predictive
