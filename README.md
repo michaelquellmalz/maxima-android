@@ -3,8 +3,8 @@
 The full Maxima computer algebra system on Android phones and tablets,
 with formulas rendered by MathJax.
 
-The original app was written by **Yasuaki Honda** (maintained 2012–2019) and is no
-longer on Google Play. This repository continues his work from
+The original app was written by **Yasuaki Honda** (maintained 2012–2019) and
+is no longer on Google Play. This repository continues his work from
 [YasuakiHonda/Maxima-on-Android-AS](https://github.com/YasuakiHonda/Maxima-on-Android-AS);
 his original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
 

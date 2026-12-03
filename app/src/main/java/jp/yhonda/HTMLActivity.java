@@ -57,6 +57,8 @@ public class HTMLActivity extends AppCompatActivity {
     public static final String EXTRA_PLOT = "plotFile";
     /** Plots larger than this are not opened. */
     private static final long MAX_PLOT = 32L * 1024 * 1024;
+    /** Larger plots are shown with their own (light) colours in the dark theme. */
+    private static final int MAX_DARK_PLOT = 8 * 1024 * 1024;
     /** PNG export: pixels per SVG pixel. */
     private static final int PNG_SCALE = 2;
 
@@ -113,10 +115,17 @@ public class HTMLActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                // the About page: colours of the app's theme
+                // the About page and the licence texts it links to: colours
+                // of the app's theme (text files have no style of their own)
                 if (!isPlot) {
-                    view.evaluateJavascript("document.documentElement.classList.toggle('moa-dark',"
-                            + dark + ")", null);
+                    view.evaluateJavascript("(function(){var d=document.documentElement;"
+                            + "d.classList.toggle('moa-dark'," + dark + ");"
+                            + "if(document.contentType==='text/plain'){"
+                            + "var s=document.createElement('style');"
+                            + "s.textContent='body{margin:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere}"
+                            + "html.moa-dark{color-scheme:dark}"
+                            + "html.moa-dark,html.moa-dark body{background:#121212;color:#e6e6e6}';"
+                            + "(document.head||d).appendChild(s);}})()", null);
                 }
             }
 
@@ -180,10 +189,11 @@ public class HTMLActivity extends AppCompatActivity {
         // In the dark theme the plot is shown with dark colours (plot-dark.js,
         // put into the page: it has no file access); images made from it
         // keep the original colours (window.moaOrig).
-        String darkScript = dark ? asset("plot-dark.js") : null;
+        boolean darkPlot = dark && data.length <= MAX_DARK_PLOT;
+        String darkScript = darkPlot ? asset("plot-dark.js") : null;
         String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-                + "<style>html,body{margin:0;background:" + (dark ? "#121212" : "#fff") + "}"
+                + "<style>html,body{margin:0;background:" + (darkPlot ? "#121212" : "#fff") + "}"
                 + "img{display:block;width:100%;height:auto}</style>"
                 + (darkScript != null ? "<script>" + darkScript + "</script>" : "")
                 + "</head><body>"

@@ -303,7 +303,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
      * kept, and so are Maxima and the input.
      */
     private void rebuildForTheme() {
-        CharSequence input = editText.getText();
+        String input = editText.getText().toString();
         int cursor = editText.getSelectionStart();
         boolean paneOpen = isPaneOpen();
         WebView paneWeb = null;
@@ -314,6 +314,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         }
         ((ViewGroup) webview.getParent()).removeView(webview);
 
+        Platform.edgeToEdge(this); // system bar icons for the new background
         setContentView(R.layout.main);
         Platform.setUpScreen(this);
         updateTitle();
@@ -347,7 +348,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         for (int i = 0; i < args.length; i++) {
             if (i > 0) sb.append(',');
             Object a = args[i];
-            sb.append(a instanceof Number ? a.toString() : JSONObject.quote(String.valueOf(a)));
+            sb.append(a instanceof Number || a instanceof Boolean
+                    ? a.toString() : JSONObject.quote(String.valueOf(a)));
         }
         sb.append(')');
         String script = sb.toString();
