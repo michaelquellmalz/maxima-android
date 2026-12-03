@@ -29,6 +29,9 @@
     <string name="man_bigger">Larger text</string>
     <string name="man_smaller">Smaller text</string>
     <string name="man_online">Online manual</string>
+    <string name="man_search">Search</string>
+    <string name="man_search_hint">Function name or text on this page</string>
+    <string name="toast_not_found">Not found on this page.</string>
     <string name="help_for_function">Manual entry</string>
     <string name="close_manual">Close the manual</string>
     <string name="toast_no_help">The manual has no entry for %1$s.</string>

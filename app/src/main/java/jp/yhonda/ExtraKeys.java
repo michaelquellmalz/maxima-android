@@ -102,9 +102,18 @@ final class ExtraKeys {
             });
             showMore(toggle, moreContainer, prefs.getBoolean(PREF_MORE, false));
             mainRow.addView(equalWidth(toggle));
+            toggle.setBackgroundResource(R.drawable.key_toggle_background);
         } else {
             moreContainer.setVisibility(View.GONE); // everything is in the first row
         }
+        // a thin line between the characters and the cursor keys
+        View separator = new View(c);
+        separator.setBackgroundColor(ContextCompat.getColor(c, R.color.key_toggle_border));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                Math.max(1, dp(c, 1)), LinearLayout.LayoutParams.MATCH_PARENT);
+        lp.topMargin = lp.bottomMargin = dp(c, 8);
+        lp.leftMargin = lp.rightMargin = dp(c, 2);
+        mainRow.addView(separator, lp);
         mainRow.addView(equalWidth(makeKey(c, "←", v -> moveCursor(-1),
                 v -> { edit.setSelection(0); return true; }, R.string.key_left)));
         mainRow.addView(equalWidth(makeKey(c, "↑", v -> showHistory(true), null, R.string.key_up)));

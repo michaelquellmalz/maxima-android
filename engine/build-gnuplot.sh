@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 #
-# Cross-compile gnuplot (canvas/HTML5 and SVG output only, no GUI) for
-# Android. Maxima's plot2d/plot3d/draw write a gnuplot script and run gnuplot
-# on it (init.lisp points gnuplot_command at this executable); the app shows
-# the resulting HTML page.
+# Cross-compile gnuplot (no GUI) for Android. Maxima's plot2d/plot3d/draw
+# write a gnuplot script and run gnuplot on it (init.lisp points
+# gnuplot_command at this executable); gnuplot writes the plot as SVG, which
+# the app shows in the worksheet.
 #
 # gnuplot is built from the unmodified upstream release; its licence (see
 # the Copyright file, shipped in the app) allows distributing binaries of it.
 #
 # Output (in $OUT, default ./engine-out):
 #   jniLibs/<abi>/libgnuplot.so     the gnuplot executable
-#   assets/gnuplot-js.zip           JavaScript files used by canvas output
 #   assets/licenses/gnuplot/        gnuplot's Copyright file
 #
 # Usage: ANDROID_NDK_HOME=/path/to/ndk ./engine/build-gnuplot.sh
@@ -53,7 +52,7 @@ mkdir -p "$WORK/gnuplot-build"; cd "$WORK/gnuplot-build"
 CC="$TC/bin/${TRIPLE}${API}-clang" CXX="$TC/bin/${TRIPLE}${API}-clang++" \
 AR="$TC/bin/llvm-ar" RANLIB="$TC/bin/llvm-ranlib" \
 CFLAGS="-O2 -fPIC" CXXFLAGS="-O2 -fPIC" \
-LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+LDFLAGS="-static-libstdc++ -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
   "$WORK/src/gnuplot-$GNUPLOT_VERSION/configure" \
     --host="$HOST" --build=x86_64-pc-linux-gnu \
     --prefix=/gnuplot \
@@ -67,16 +66,21 @@ file src/gnuplot | grep -q 'ARM\|aarch64\|x86-64' || die "src/gnuplot is not an 
 
 cp src/gnuplot "$OUT/jniLibs/$ABI/libgnuplot.so"
 "$TC/bin/llvm-strip" --strip-unneeded "$OUT/jniLibs/$ABI/libgnuplot.so"
-readelf -d "$OUT/jniLibs/$ABI/libgnuplot.so" | grep NEEDED || true
-
-STAGE=$WORK/gnuplot-stage; rm -rf "$STAGE"; mkdir -p "$STAGE/gnuplot/js"
-cp "$WORK/src/gnuplot-$GNUPLOT_VERSION"/term/js/* "$STAGE/gnuplot/js/"
-cp "$WORK/src/gnuplot-$GNUPLOT_VERSION/Copyright" "$STAGE/gnuplot/"
-(cd "$STAGE" && rm -f "$OUT/assets/gnuplot-js.zip" && zip -qr -X "$OUT/assets/gnuplot-js.zip" gnuplot)
+# Only libraries that every Android device has may be needed (the NDK's C++
+# runtime is linked in statically: -static-libstdc++).
+NEEDED=$(readelf -d "$OUT/jniLibs/$ABI/libgnuplot.so" | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p')
+echo "gnuplot needs: $NEEDED"
+for lib in $NEEDED; do
+  case "$lib" in
+    libc.so|libm.so|libdl.so|liblog.so|libz.so) ;;
+    *) die "gnuplot needs $lib, which Android does not provide" ;;
+  esac
+done
+rm -f "$OUT/assets/gnuplot-js.zip"
 
 mkdir -p "$OUT/assets/licenses/gnuplot"
 cp "$WORK/src/gnuplot-$GNUPLOT_VERSION/Copyright" "$OUT/assets/licenses/gnuplot/Copyright.txt"
 echo "$GNUPLOT_VERSION" > "$OUT/gnuplot-version.txt"
 
-ls -la "$OUT/jniLibs/$ABI/libgnuplot.so" "$OUT/assets/gnuplot-js.zip"
+ls -la "$OUT/jniLibs/$ABI/libgnuplot.so"
 echo "gnuplot build finished"

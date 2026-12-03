@@ -8,17 +8,23 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
+import android.database.Cursor;
+import android.database.MatrixCursor;
 import android.net.Uri;
 import android.util.Log;
+import android.view.inputmethod.EditorInfo;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.AutoCompleteTextView;
 import android.widget.Toast;
 
 import androidx.annotation.RequiresApi;
+import androidx.appcompat.widget.SearchView;
+import androidx.cursoradapter.widget.SimpleCursorAdapter;
 import androidx.preference.PreferenceManager;
 
 import java.io.BufferedReader;
@@ -26,7 +32,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -161,6 +171,14 @@ final class ManualView {
             }
 
             @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                if (startVisitOnLoad && !isReload) {
+                    startVisitOnLoad = false;
+                    visitStart = historyIndex();
+                }
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 // phone-friendly layout and tap-to-copy for examples
                 view.evaluateJavascript(
@@ -199,11 +217,6 @@ final class ManualView {
         if (url != null) webview.loadUrl(url);
     }
 
-    /** Shows the last page read unless a page is already shown. */
-    void showLastPage() {
-        if (webview.getUrl() == null) load(manualUrl(activity));
-    }
-
     void contents() {
         webview.loadUrl(INDEX_URL);
     }
@@ -216,14 +229,135 @@ final class ManualView {
         PreferenceManager.getDefaultSharedPreferences(activity).edit().putInt(TEXT_ZOOM, zoom).apply();
     }
 
-    /** Goes back in the manual's history; false if there is nothing to go back to. */
+    // Back goes through the pages of this visit only: since the manual was
+    // last opened (from the worksheet, for a function or with the book).
+    private int visitStart;            // history index where this visit began
+    private boolean startVisitOnLoad;  // the page being loaded begins a visit
+
+    /** Starts a visit at url, or at the page shown if url is null. */
+    void startVisit(String url) {
+        if (url == null || url.equals(webview.getUrl())) {
+            startVisitOnLoad = false;
+            visitStart = historyIndex();
+            if (webview.getUrl() == null) load(manualUrl(activity));
+        } else {
+            startVisitOnLoad = true;
+            load(url);
+        }
+    }
+
+    private int historyIndex() {
+        return Math.max(0, webview.copyBackForwardList().getCurrentIndex());
+    }
+
+    /**
+     * Goes back to the previous page of this visit; false if there is none
+     * (then the caller returns to the worksheet).
+     */
     boolean goBack() {
-        if (!webview.canGoBack()) return false;
+        if (historyIndex() <= visitStart || !webview.canGoBack()) return false;
         webview.goBack();
         return true;
     }
 
     void destroy() {
         webview.destroy();
+    }
+
+    // ------------------------------------------------------------ search
+
+    private String lastFind;   // text last searched for on the page
+
+    /**
+     * Makes sv the manual's search field: while typing it suggests function
+     * and variable names from the manual's index; Enter opens the entry of
+     * the name typed, or else finds the text on the page shown (Enter again:
+     * next place).
+     */
+    void attachSearch(final SearchView sv) {
+        sv.setQueryHint(activity.getString(R.string.man_search_hint));
+        sv.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        final SimpleCursorAdapter adapter = new SimpleCursorAdapter(activity,
+                android.R.layout.simple_list_item_1, null, new String[]{"name"},
+                new int[]{android.R.id.text1}, 0);
+        sv.setSuggestionsAdapter(adapter);
+        AutoCompleteTextView field = sv.findViewById(androidx.appcompat.R.id.search_src_text);
+        if (field != null) field.setThreshold(1);
+        sv.setOnQueryTextListener(new SearchView.OnQueryTextListener() {
+            @Override
+            public boolean onQueryTextSubmit(String query) {
+                String q = query.trim();
+                if (q.isEmpty()) return true;
+                String page = index(activity).get(q);
+                if (page != null) {
+                    openFromSearch(sv, DOC_URL + page);
+                } else if (q.equals(lastFind)) {
+                    webview.findNext(true);
+                } else {
+                    lastFind = q;
+                    webview.findAllAsync(q);
+                }
+                return true;
+            }
+
+            @Override
+            public boolean onQueryTextChange(String q) {
+                adapter.changeCursor(suggestions(q.trim()));
+                clearFind();
+                return true;
+            }
+        });
+        sv.setOnSuggestionListener(new SearchView.OnSuggestionListener() {
+            @Override
+            public boolean onSuggestionSelect(int position) {
+                return false;
+            }
+
+            @Override
+            public boolean onSuggestionClick(int position) {
+                Cursor c = adapter.getCursor();
+                if (c != null && c.moveToPosition(position)) {
+                    openFromSearch(sv, helpUrl(activity, c.getString(1)));
+                }
+                return true;
+            }
+        });
+        webview.setFindListener((active, matches, done) -> {
+            if (done && matches == 0 && lastFind != null) {
+                Toast.makeText(activity, R.string.toast_not_found, Toast.LENGTH_SHORT).show();
+            }
+        });
+    }
+
+    private void openFromSearch(SearchView sv, String url) {
+        clearFind();
+        load(url);
+        sv.clearFocus(); // hides the keyboard
+    }
+
+    /** Removes the highlighting of a search on the page. */
+    void clearFind() {
+        if (lastFind != null) {
+            lastFind = null;
+            webview.clearMatches();
+        }
+    }
+
+    /** Index names containing q, those starting with it first. */
+    private Cursor suggestions(String q) {
+        MatrixCursor c = new MatrixCursor(new String[]{"_id", "name"});
+        if (q.isEmpty()) return c;
+        String lower = q.toLowerCase(Locale.ROOT);
+        List<String> starts = new ArrayList<>(), contains = new ArrayList<>();
+        for (String name : index(activity).keySet()) {
+            String n = name.toLowerCase(Locale.ROOT);
+            if (n.startsWith(lower)) starts.add(name);
+            else if (n.contains(lower)) contains.add(name);
+        }
+        Collections.sort(starts);
+        Collections.sort(contains);
+        starts.addAll(contains);
+        for (int i = 0; i < Math.min(50, starts.size()); i++) c.addRow(new Object[]{i, starts.get(i)});
+        return c;
     }
 }

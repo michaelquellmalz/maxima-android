@@ -34,20 +34,29 @@
   // has class tex2jax_ignore). Some sections (e.g. Struve functions) have
   // formulas written as raw HTML, \(...\) and $$...$$: mark the paragraphs
   // that contain them so that they are typeset too.
+  // The delimiters are set here because some texinfo versions write the
+  // page's displayMath as '\[' in JavaScript, which is a bare "[".
   mj.tex = mj.tex || {};
-  var display = mj.tex.displayMath || [['\[', '\]']];
-  if (!display.some(function (d) { return d[0] === '$$'; })) display.push(['$$', '$$']);
-  mj.tex.displayMath = display;
+  mj.tex.inlineMath = [['\\(', '\\)']];
+  mj.tex.displayMath = [['\\[', '\\]'], ['$$', '$$']];
   function markRawMath() {
-    var blocks = document.querySelectorAll('p, dd, li, td, blockquote, div.display');
-    for (var i = 0; i < blocks.length; i++) {
-      var b = blocks[i];
-      if (b.closest('.tex2jax_process, pre, code')) continue;
-      var t = b.textContent;
-      if (t.indexOf('\(') >= 0 || t.indexOf('$$') >= 0 || t.indexOf('\[') >= 0) {
-        b.classList.add('tex2jax_process');
-      }
+    var walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    var marked = [];
+    for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+      var t = n.data;
+      if (t.indexOf('\\(') < 0 && t.indexOf('$$') < 0 && t.indexOf('\\[') < 0) continue;
+      var e = n.parentElement;
+      if (!e || e.closest('.tex2jax_process, pre, code, script, style')) continue;
+      e.classList.add('tex2jax_process');
+      marked.push(e);
     }
+    // but not the code examples in what was marked
+    marked.forEach(function (e) {
+      var code = e.querySelectorAll('pre, code');
+      for (var j = 0; j < code.length; j++) {
+        if (code[j].closest('.tex2jax_process') === e) code[j].classList.add('tex2jax_ignore');
+      }
+    });
   }
   mj.startup = mj.startup || {};
   var pageReady = mj.startup.pageReady;

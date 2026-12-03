@@ -60,6 +60,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SearchView;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -1019,15 +1020,20 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                     paneManual.destroy();
                     paneManual = null;
                 });
+                final SearchView search = findViewById(R.id.paneSearch);
+                final View title = findViewById(R.id.paneTitle);
+                paneManual.attachSearch(search);
+                search.setOnSearchClickListener(v -> title.setVisibility(View.GONE));
+                search.setOnCloseListener(() -> {
+                    title.setVisibility(View.VISIBLE);
+                    if (paneManual != null) paneManual.clearFind();
+                    return false;
+                });
             }
             findViewById(R.id.manualPane).setVisibility(View.VISIBLE);
             findViewById(R.id.manualDivider).setVisibility(View.VISIBLE);
             buildKeys();
-            if (url != null) {
-                paneManual.load(url);
-            } else {
-                paneManual.showLastPage();
-            }
+            paneManual.startVisit(url);
         } else {
             // ManualActivity stays alive behind the worksheet, so switching
             // back and forth keeps the place in the manual.

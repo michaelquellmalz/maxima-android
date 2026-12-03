@@ -57,7 +57,8 @@ Current maintainer: **Michael Quellmalz**.
   files load with "Load script file".
 * Manual one tap away (book icon), next to the worksheet on large screens.
   Completion suggestions have a help button; `? name` and `describe(name)`
-  open the manual at that function.
+  open the manual at that function. Search with suggestions from the
+  function index, or for text on the page.
 * After a command is sent, the cursor stays in the input field.
 * Stop button to interrupt a computation, Restart Maxima, and
   "Copy debug info" for bug reports.

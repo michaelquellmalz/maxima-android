@@ -7,4 +7,6 @@
     <color name="keys_background">#F1F3F4</color>
     <color name="key_text">#202124</color>
     <color name="divider">#DADCE0</color>
+    <color name="key_toggle">#E3E8F0</color>
+    <color name="key_toggle_border">#9AA0A6</color>
 </resources>

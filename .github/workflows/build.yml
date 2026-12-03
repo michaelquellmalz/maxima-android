@@ -144,8 +144,6 @@ jobs:
           ls -la engine-out/jniLibs/arm64-v8a engine-out/assets
           test -f engine-out/jniLibs/arm64-v8a/libmaxima.so
           test -f engine-out/jniLibs/arm64-v8a/libgnuplot.so
-          # plots are SVG now; the canvas terminal's JavaScript is not needed
-          rm -f engine-out/assets/gnuplot-js.zip
 
       - uses: actions/setup-java@v6
         with:

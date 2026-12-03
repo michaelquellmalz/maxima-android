@@ -331,8 +331,9 @@
 )
 
 ;;; plot2d, plot3d, contour_plot, ... return the names of the files they
-;;; wrote. For plots shown in the worksheet that is noise (and the SVG file
-;;; has already been moved), so they return done instead.
+;;; wrote. For a plot shown in the worksheet that is noise (and the SVG file
+;;; has already been moved), so they return done instead. If no plot was
+;;; made (e.g. gnuplot failed), the result is left as it is.
 (defun moa-worksheet-plot-p (r)
   (and (consp r) (eq (caar r) 'mlist)
        (some #'(lambda (x)
@@ -344,8 +345,11 @@
     (let ((orig (symbol-function f)))
       (setf (symbol-function f)
             #'(lambda (&rest args)
-                (let ((r (apply orig args)))
-                  (if (moa-worksheet-plot-p r) '$done r)))))))
+                (let* ((before *moa-plot-count*)
+                       (r (apply orig args)))
+                  (if (and (moa-worksheet-plot-p r) (> *moa-plot-count* before))
+                      '$done
+                      r)))))))
 
 ;;; Optional user start-up file: @FILESDIR@/maxima-init.mac
 (if (probe-file "@FILESDIR@/maxima-init.mac")

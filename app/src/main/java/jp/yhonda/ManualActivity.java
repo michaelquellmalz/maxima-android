@@ -27,6 +27,7 @@ import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SearchView;
 
 /**
  * The Maxima manual, full screen (on wide screens it is shown as a pane in
@@ -58,28 +59,37 @@ public class ManualActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (!manual.goBack()) finish();
+                // like the arrow at the top left once this visit's pages are done
+                if (!manual.goBack()) toWorksheet(null);
             }
         });
-        String url = getIntent().getStringExtra("url");
-        if (url != null) {
-            manual.load(url);
-        } else {
-            manual.showLastPage();
-        }
+        manual.startVisit(getIntent().getStringExtra("url"));
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        String url = intent.getStringExtra("url");
-        if (url != null) manual.load(url);
+        manual.startVisit(intent.getStringExtra("url"));
     }
 
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.manmenu, menu);
+        MenuItem search = menu.findItem(R.id.man_search);
+        manual.attachSearch((SearchView) search.getActionView());
+        search.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {
+            @Override
+            public boolean onMenuItemActionExpand(MenuItem item) {
+                return true;
+            }
+
+            @Override
+            public boolean onMenuItemActionCollapse(MenuItem item) {
+                manual.clearFind();
+                return true;
+            }
+        });
         return true;
     }
 

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The key that opens the second row of extra keys: a rounded button, so
+     that it is not mistaken for a character key. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="@color/divider">
+    <item>
+        <inset
+            android:insetLeft="4dp"
+            android:insetTop="7dp"
+            android:insetRight="4dp"
+            android:insetBottom="7dp">
+            <shape android:shape="rectangle">
+                <corners android:radius="16dp" />
+                <solid android:color="@color/key_toggle" />
+                <stroke
+                    android:width="1dp"
+                    android:color="@color/key_toggle_border" />
+            </shape>
+        </inset>
+    </item>
+</ripple>
