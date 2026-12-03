@@ -15,7 +15,7 @@ Current maintainer: **Michael Quellmalz**.
 | Part | State |
 |---|---|
 | Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | build scripts written; start-up file tested with a desktop build |
-| Plotting: gnuplot 6.0.6, HTML5 canvas output | build script written |
+| Plotting: gnuplot 6.0.6, SVG shown in the worksheet | built in CI |
 | Maxima manual (English, offline, formulas via the bundled MathJax) | built in CI |
 | App for Android 7–16 (minSdk 24, target API 36) | written, not yet tested on devices |
 | `lapack`, `cobyla`, `fftpack5` packages | do not load (too large for ECL's bytecode compiler); `load()` says so |
@@ -48,7 +48,13 @@ Current maintainer: **Michael Quellmalz**.
   second row with brackets, `:`, `%pi`, `%e`, `%i`, `sqrt`, newline and more.
   ↑ and ↓ step through the command history.
 * Results can be copied as Maxima input, as LaTeX or as an image, and shared
-  or saved. Plots can be shared, copied or saved as PNG.
+  or saved.
+* Plots appear in the worksheet (SVG); tap one to zoom, share, copy or save
+  it as PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well.
+* Brackets and quotes are closed while typing (setting).
+* Very long results are not typeset unless asked, to keep the app fast.
+* The session's commands can be exported as a wxMaxima `.wxm` file; `.wxm`
+  files load with "Load script file".
 * Manual one tap away (book icon), next to the worksheet on large screens.
   Completion suggestions have a help button; `? name` and `describe(name)`
   open the manual at that function.

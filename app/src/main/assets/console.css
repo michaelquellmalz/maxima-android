@@ -14,7 +14,7 @@ body {
 #sheet {
   white-space: pre-wrap;
   font-family: monospace;
-  font-size: 0.9em;
+  font-size: 0.95em;
   line-height: 1.35;
 }
 .prompt {
@@ -41,7 +41,7 @@ body {
   flex: none;
   color: #b00;
   font-family: monospace;
-  font-size: 0.9em;
+  font-size: 0.95em;
   margin-right: 0.6em;
   min-width: 3.5em;
 }
@@ -66,6 +66,41 @@ body {
   .prompt, .result .label { color: #ff8a80; }
   .input { color: #8ab4ff; }
   .input:active, .result:active, .result.selected { background: #2a3550; }
+}
+.plot {
+  margin: 6px 0;
+  white-space: normal;
+  cursor: pointer;
+}
+.plot img {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: auto;
+  background: #fff; /* also in dark mode: plots are drawn for white */
+  border-radius: 4px;
+}
+.plot.placeholder {
+  padding: 2em 1em;
+  border: 1px dashed #888;
+  color: #888;
+  font-family: sans-serif;
+  text-align: center;
+}
+.long {
+  font-family: sans-serif;
+  font-size: 0.8em;
+  color: #666;
+  margin-top: 4px;
+}
+button.more {
+  font: inherit;
+  margin: 2px 6px 2px 0;
+  padding: 4px 10px;
+  border: 1px solid #99a;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
 }
 .trimmed {
   color: #888;

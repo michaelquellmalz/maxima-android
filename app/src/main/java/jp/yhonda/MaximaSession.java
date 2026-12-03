@@ -20,6 +20,7 @@ package jp.yhonda;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import android.util.Log;
 
 import java.io.File;
@@ -47,7 +48,8 @@ import java.util.concurrent.Executors;
  * Output protocol (set up by init.lisp):
  *   U+0004 ends every prompt;
  *   U+0002 label U+001F tex U+001F text U+0003 is a displayed result;
- *   U+0005 name U+0003 asks for the manual entry of name (describe, ?).
+ *   U+0005 name U+0003 asks for the manual entry of name (describe, ?);
+ *   U+0006 path U+0003 announces a new plot (an SVG file).
  */
 public final class MaximaSession {
     private static final String TAG = "MoA";
@@ -55,6 +57,9 @@ public final class MaximaSession {
     private static final char MATH_START = '\u0002';
     private static final char MATH_END = '\u0003';
     private static final char HELP_START = '\u0005';
+    private static final char PLOT_START = '\u0006';
+    /** Larger plots are not shown in the worksheet (only on request). */
+    static final long MAX_INLINE_PLOT = 4L * 1024 * 1024;
     private static final char FIELD_SEP = '\u001f';
 
     public interface Listener {
@@ -66,6 +71,12 @@ public final class MaximaSession {
 
         /** describe(name) or "? name": show the manual entry of name. */
         void onHelp(String name);
+
+        /**
+         * A new plot. dataUrl is the SVG as a data: URL, or null if the file
+         * is too large to show in the worksheet or could not be read.
+         */
+        void onPlot(File svg, String dataUrl);
 
         /** Maxima waits for input; prompt is e.g. "(%i3) ". */
         void onPrompt(String prompt);
@@ -187,8 +198,8 @@ public final class MaximaSession {
     private void readLoop(InputStream in) {
         Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
         StringBuilder text = new StringBuilder();
-        StringBuilder math = null; // non-null while inside a result or help record
-        boolean help = false;      // the record is a help request
+        StringBuilder math = null; // non-null while inside a record
+        char kind = MATH_START;    // which record: result, help or plot
         char[] buf = new char[8192];
         try {
             int n;
@@ -197,8 +208,10 @@ public final class MaximaSession {
                     char c = buf[i];
                     if (math != null) {
                         if (c == MATH_END) {
-                            if (help) {
+                            if (kind == HELP_START) {
                                 emitHelp(math.toString());
+                            } else if (kind == PLOT_START) {
+                                emitPlot(math.toString());
                             } else {
                                 emitResult(math.toString());
                             }
@@ -206,10 +219,10 @@ public final class MaximaSession {
                         } else {
                             math.append(c);
                         }
-                    } else if (c == MATH_START || c == HELP_START) {
+                    } else if (c == MATH_START || c == HELP_START || c == PLOT_START) {
                         emitText(text);
                         math = new StringBuilder();
-                        help = c == HELP_START;
+                        kind = c;
                     } else if (c == PROMPT_END) {
                         emitPrompt(text);
                     } else if (c != '\r') {
@@ -269,6 +282,25 @@ public final class MaximaSession {
     private void emitHelp(String name) {
         final String topic = name.trim();
         post(() -> listener.onHelp(topic));
+    }
+
+    /** Reads the plot here (not on the main thread) and passes it on. */
+    private void emitPlot(String path) {
+        final File svg = new File(path.trim());
+        String url = null;
+        long size = svg.length();
+        if (size > 0 && size <= MAX_INLINE_PLOT) {
+            try (FileInputStream in = new FileInputStream(svg)) {
+                byte[] data = new byte[(int) size];
+                int off = 0, n;
+                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
+                url = "data:image/svg+xml;base64," + Base64.encodeToString(data, 0, off, Base64.NO_WRAP);
+            } catch (IOException e) {
+                Log.w(TAG, "could not read plot " + svg, e);
+            }
+        }
+        final String dataUrl = url;
+        post(() -> listener.onPlot(svg, dataUrl));
     }
 
     /** Delivers an event on the main thread unless this session was stopped. */

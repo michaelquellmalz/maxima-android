@@ -31,7 +31,8 @@
 ;;;       U+0002 label U+001F TeX U+001F one-line input form U+0003
 ;;;     (label is empty for results without an output label);
 ;;;   - describe(name) and "? name" send U+0005 name U+0003, and the app
-;;;     opens the manual there.
+;;;     opens the manual there;
+;;;   - each new plot is sent as U+0006 path-of-an-SVG-file U+0003.
 
 ;;; Run a form; report but do not stop on errors, so one broken
 ;;; setting cannot keep Maxima from starting.
@@ -92,6 +93,21 @@
   (when *moa-native-fas-loader*
     (push (cons "fas" 'moa-load-fas) ext:*load-hooks*)))
 
+;;; Plots go to this file (see the plot settings below). After gnuplot
+;;; has run, the plot is moved to plots/ under a new name and announced to
+;;; the app, which shows it in the worksheet.
+(defvar *moa-plot-file* "@FILESDIR@/maxout.svg")
+(defvar *moa-plot-count* 0)
+(defun moa-take-plot ()
+  (let ((f (probe-file *moa-plot-file*)))
+    (when f
+      (let ((dest (format nil "@FILESDIR@/plots/plot-~D-~D.svg"
+                          (si:getpid) (incf *moa-plot-count*))))
+        (ensure-directories-exist dest)
+        (rename-file f dest)
+        (format t "~C~A~C" (code-char 6) dest (code-char 3))
+        (finish-output)))))
+
 ;;; Android has no /bin/sh. Maxima runs gnuplot (and system()) through a
 ;;; shell, so use Android's.
 (defun $system (&rest args)
@@ -100,7 +116,12 @@
         (ext:run-program "/system/bin/sh" (list "-c" cmd)
                          :input nil :output *standard-output* :wait t)
       (declare (ignore stream))
+      (moa-try (moa-take-plot))
       code)))
+;;; Maxima's compiled code (plot2d, plot3d, ...) calls the implementation
+;;; function directly, not $system.
+(when (fboundp 'system-impl)
+  (setf (symbol-function 'system-impl) (symbol-function '$system)))
 
 ;;; Share packages that cannot be loaded here: their functions (translated
 ;;; from Fortran) are too large for ECL's bytecodes compiler, and the phone
@@ -173,6 +194,31 @@
 (defun tex-char (x)
   (moa-tex-text (string x)))
 
+;;; Products: Maxima separates all factors with a thin space, so 2*3^(3/2)
+;;; looks like 23^(3/2) and 27*5^x like 275^x. Put a centred dot before a
+;;; factor that starts with a digit (a number, or a number to a power that
+;;; is not written as a root); everything else keeps the thin space.
+(defun moa-digit-factor-p (e)
+  (or (and (numberp e) (not (minusp e)))
+      (and (consp e) (eq (caar e) 'bigfloat))
+      (and (consp e) (eq (caar e) 'mexpt) (numberp (cadr e))
+           (not (alike1 (caddr e) '((rat simp) 1 2)))
+           (not (alike1 (caddr e) '((rat) 1 2))))))
+
+(defun moa-tex-mtimes (x l r)
+  (let ((y (cdr x)) (ext-lop lop) (ext-rop rop) (op (caar x)))
+    (if (or (null y) (null (cdr y)))
+        (tex-function x l r t)
+        (do ((nl) (lop ext-lop op) (rop op (if (null (cdr y)) ext-rop op)))
+            ((null (cdr y)) (append nl (tex (car y) l r lop rop)))
+          (setq nl (append nl (tex (car y) l
+                                   (list (if (moa-digit-factor-p (cadr y)) "\\cdot " "\\,"))
+                                   lop rop))
+                y (cdr y)
+                l nil)))))
+
+(defprop mtimes moa-tex-mtimes tex)
+
 ;;; One-line input form of an expression, used for "copy as input".
 (defun moa-input-form (expr)
   (let (($stringdisp t))
@@ -182,7 +228,7 @@
 (defun moa-strip-controls (s)
   ;; the protocol characters must not appear inside a field
   (substitute-if #\space
-                 #'(lambda (c) (member (char-code c) '(2 3 4 5 31)))
+                 #'(lambda (c) (member (char-code c) '(2 3 4 5 6 31)))
                  s))
 
 ;;; Results are sent to the app as TeX (see the header of this file).
@@ -243,17 +289,22 @@
 ;;; earlier sessions.
 (moa-try
   (dolist (f (directory "@FILESDIR@/*.gnuplot"))
-    (delete-file f)))
+    (delete-file f))
+  (when (probe-file *moa-plot-file*) (delete-file *moa-plot-file*)))
 
-;;; Plots: Maxima writes maxout<pid>.gnuplot and runs gnuplot (the app's
-;;; libgnuplot.so, passed in MOA_GNUPLOT) on it, which writes maxout.html.
-;;; The app shows maxout.html when it changes.
+;;; Plots: Maxima writes a gnuplot script and runs gnuplot (the app's
+;;; libgnuplot.so, passed in MOA_GNUPLOT) on it, which writes the plot as
+;;; SVG to maxout.svg. The app shows maxout.svg in the worksheet when it
+;;; changes. (Users can still name their own file with svg_file or
+;;; file_name; such plots are only saved, not shown.)
+(defvar *moa-svg-term*
+  "set term svg size 560,420 font \",15\" enhanced background rgb \"white\"")
 (moa-try
   (let ((gp (si:getenv "MOA_GNUPLOT")))
     (when gp (setq $gnuplot_command gp)))
   ($set_plot_option '((mlist) $plot_format $gnuplot))
-  ($set_plot_option '((mlist) $gnuplot_term $canvas))
-  ($set_plot_option '((mlist) $gnuplot_out_file "@FILESDIR@/maxout.html")))
+  ($set_plot_option '((mlist) $svg_file "@FILESDIR@/maxout.svg"))
+  ($set_plot_option `((mlist) $gnuplot_svg_term_command ,*moa-svg-term*)))
 
 (let (($loadprint nil))
   (declare (special $loadprint))
@@ -261,9 +312,40 @@
   (moa-try
     ($load '$draw)
     ($set_draw_defaults
-       '((mequal simp) $terminal $canvas)
+       '((mequal simp) $terminal $svg)
+       '((mequal simp) $dimensions ((mlist simp) 560 420))
+       '((mequal simp) $font "sans")
+       '((mequal simp) $font_size 15)
        '((mequal simp) $file_name "@FILESDIR@/maxout")))
+  ;; wxMaxima's inline-plot commands (common in .wxm files): plots are
+  ;; always shown in the worksheet here.
+  (moa-try
+    (dolist (def '("wxplot2d([a]):=apply(plot2d,a)"
+                   "wxplot3d([a]):=apply(plot3d,a)"
+                   "wxdraw([a]):=apply(draw,a)"
+                   "wxdraw2d([a]):=apply(draw2d,a)"
+                   "wxdraw3d([a]):=apply(draw3d,a)"
+                   "wximplicit_plot([a]):=apply(implicit_plot,a)"
+                   "wxcontour_plot([a]):=apply(contour_plot,a)"))
+      (meval ($parse_string def))))
 )
+
+;;; plot2d, plot3d, contour_plot, ... return the names of the files they
+;;; wrote. For plots shown in the worksheet that is noise (and the SVG file
+;;; has already been moved), so they return done instead.
+(defun moa-worksheet-plot-p (r)
+  (and (consp r) (eq (caar r) 'mlist)
+       (some #'(lambda (x)
+                 (and (stringp x)
+                      (search "maxout.svg" x :start2 (max 0 (- (length x) 10)))))
+             (cdr r))))
+(moa-try
+  (dolist (f '($plot2d $plot3d))
+    (let ((orig (symbol-function f)))
+      (setf (symbol-function f)
+            #'(lambda (&rest args)
+                (let ((r (apply orig args)))
+                  (if (moa-worksheet-plot-p r) '$done r)))))))
 
 ;;; Optional user start-up file: @FILESDIR@/maxima-init.mac
 (if (probe-file "@FILESDIR@/maxima-init.mac")

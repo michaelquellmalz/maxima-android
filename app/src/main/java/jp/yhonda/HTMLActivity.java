@@ -22,6 +22,7 @@ import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -30,6 +31,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
@@ -37,13 +39,25 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.RequiresApi;
 import androidx.appcompat.app.AppCompatActivity;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+
 /**
- * Shows a local HTML page: a plot (gnuplot canvas output, with copy, share
- * and save as image) or the About page.
+ * Shows a plot (an SVG file made by gnuplot; zoomable, with copy, share and
+ * save as PNG) or a local HTML page (the About page).
  */
 public class HTMLActivity extends AppCompatActivity {
+    /** Path of the SVG file to show. */
+    public static final String EXTRA_PLOT = "plotFile";
+    /** Plots larger than this are not opened. */
+    private static final long MAX_PLOT = 32L * 1024 * 1024;
+    /** PNG export: pixels per SVG pixel. */
+    private static final int PNG_SCALE = 2;
+
     private WebView webview;
     private boolean isPlot;
     private String pendingAction;
@@ -57,7 +71,8 @@ public class HTMLActivity extends AppCompatActivity {
         Platform.edgeToEdge(this);
         setContentView(R.layout.htmlactivity);
         Platform.setUpScreen(this);
-        isPlot = getIntent().getBooleanExtra("plot", false);
+        String plotPath = getIntent().getStringExtra(EXTRA_PLOT);
+        isPlot = plotPath != null;
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(isPlot ? R.string.title_plot : R.string.menu_about);
@@ -72,8 +87,8 @@ public class HTMLActivity extends AppCompatActivity {
         webview = findViewById(R.id.webViewInHTMLActivity);
         WebSettings s = webview.getSettings();
         s.setJavaScriptEnabled(true);
-        // plots are files in the app's internal storage
-        s.setAllowFileAccess(isPlot);
+        // the About page is an asset; a plot is passed in as data
+        s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
@@ -81,6 +96,15 @@ public class HTMLActivity extends AppCompatActivity {
         s.setLoadWithOverviewMode(true);
         if (isPlot) webview.addJavascriptInterface(new Bridge(), "MOAPLOT");
         webview.setWebViewClient(new WebViewClient() {
+            /** Android ended the page's renderer (e.g. to free memory). */
+            @RequiresApi(26)
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                Log.w("MoA", "page renderer gone, crashed: " + detail.didCrash());
+                finish();
+                return true;
+            }
+
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -111,8 +135,40 @@ public class HTMLActivity extends AppCompatActivity {
             }
         });
 
-        String url = getIntent().getStringExtra("url");
-        if (url != null) webview.loadUrl(url);
+        if (isPlot) {
+            showPlot(new File(plotPath));
+        } else {
+            String url = getIntent().getStringExtra("url");
+            if (url != null) webview.loadUrl(url);
+        }
+    }
+
+    /** Shows the SVG file as an image filling the width (pinch to zoom). */
+    private void showPlot(File svg) {
+        byte[] data = null;
+        long size = svg.length();
+        if (size > 0 && size <= MAX_PLOT) {
+            try (FileInputStream in = new FileInputStream(svg)) {
+                data = new byte[(int) size];
+                int off = 0, n;
+                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
+            } catch (IOException e) {
+                Log.w("MoA", "could not read plot " + svg, e);
+                data = null;
+            }
+        }
+        if (data == null) {
+            Toast.makeText(this, R.string.toast_plot_gone, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
+        String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+                + "<style>html,body{margin:0;background:#fff}"
+                + "img{display:block;width:100%;height:auto}</style></head><body>"
+                + "<img id=\"plot\" alt=\"\" src=\"data:image/svg+xml;base64,"
+                + Base64.encodeToString(data, Base64.NO_WRAP) + "\"></body></html>";
+        webview.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
     }
 
     @Override
@@ -138,16 +194,17 @@ public class HTMLActivity extends AppCompatActivity {
         return true;
     }
 
-    /** Asks the page for the plot as PNG (the canvas, on white). */
+    /** Asks the page for the plot as PNG (drawn on white, PNG_SCALE times its size). */
     private void requestImage(String action) {
         pendingAction = action;
         webview.evaluateJavascript(
-                "(function(){var c=document.querySelector('canvas');"
-                        + "if(!c){MOAPLOT.onImage('');return;}"
-                        + "var o=document.createElement('canvas');o.width=c.width;o.height=c.height;"
-                        + "var g=o.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,o.width,o.height);"
-                        + "g.drawImage(c,0,0);"
-                        + "try{MOAPLOT.onImage(o.toDataURL('image/png'));}catch(e){MOAPLOT.onImage('');}"
+                "(function(){var i=document.getElementById('plot');"
+                        + "if(!i||!i.naturalWidth){MOAPLOT.onImage('');return;}"
+                        + "var c=document.createElement('canvas');"
+                        + "c.width=i.naturalWidth*" + PNG_SCALE + ";c.height=i.naturalHeight*" + PNG_SCALE + ";"
+                        + "var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);"
+                        + "g.drawImage(i,0,0,c.width,c.height);"
+                        + "try{MOAPLOT.onImage(c.toDataURL('image/png'));}catch(e){MOAPLOT.onImage('');}"
                         + "})()", null);
     }
 

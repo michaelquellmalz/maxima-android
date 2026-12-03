@@ -44,7 +44,6 @@ import java.util.zip.ZipInputStream;
  * goes to the app's internal files directory:
  *   maxima-[version]/   Maxima's share files  (assets/maxima-[version].zip)
  *   ecl/                ECL runtime directory (assets/ecl-[abi].zip)
- *   additions/gnuplot/  gnuplot JavaScript    (assets/gnuplot-js.zip, optional)
  *   init.lisp           start-up file         (assets/init.lisp)
  * The executables themselves are installed by Android in nativeLibraryDir.
  */
@@ -96,14 +95,6 @@ public final class MOAInstallerActivity extends AppCompatActivity {
             unzipAsset("maxima-" + version + ".zip", filesDir);
             status(R.string.install_maxima_binary);
             unzipAsset("ecl-" + Platform.primaryAbi() + ".zip", filesDir);
-            status(R.string.install_additions);
-            File additions = new File(filesDir, "additions");
-            additions.mkdirs();
-            try {
-                unzipAsset("gnuplot-js.zip", additions);
-            } catch (java.io.FileNotFoundException noGnuplot) {
-                Log.w("MoA", "gnuplot-js.zip not bundled; plots will not work");
-            }
             writeInitLisp(new File(filesDir, "init.lisp"),
                     new File(filesDir, "maxima-" + version));
             return true;

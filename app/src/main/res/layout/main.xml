@@ -2,6 +2,7 @@
 <!-- Worksheet and input on the left; on wide screens (see
      MaximaOnAndroidActivity.isWide) the manual can be shown on the right. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/sheet_background"
@@ -142,39 +143,45 @@
                     android:textColor="@color/key_text"
                     android:textStyle="bold" />
 
-                <Button
+                <ImageButton
                     android:id="@+id/paneContents"
                     style="?attr/borderlessButtonStyle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="48dp"
                     android:layout_height="48dp"
-                    android:text="@string/man_contents" />
+                    android:contentDescription="@string/man_contents"
+                    android:minWidth="48dp"
+                    android:src="@drawable/ic_contents"
+                    app:tint="@color/key_text" />
 
-                <Button
+                <ImageButton
                     android:id="@+id/paneSmaller"
                     style="?attr/borderlessButtonStyle"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/man_smaller"
                     android:minWidth="48dp"
-                    android:text="A−" />
+                    android:src="@drawable/ic_zoom_out"
+                    app:tint="@color/key_text" />
 
-                <Button
+                <ImageButton
                     android:id="@+id/paneBigger"
                     style="?attr/borderlessButtonStyle"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/man_bigger"
                     android:minWidth="48dp"
-                    android:text="A+" />
+                    android:src="@drawable/ic_zoom_in"
+                    app:tint="@color/key_text" />
 
-                <Button
+                <ImageButton
                     android:id="@+id/paneClose"
                     style="?attr/borderlessButtonStyle"
                     android:layout_width="48dp"
                     android:layout_height="48dp"
                     android:contentDescription="@string/close_manual"
                     android:minWidth="48dp"
-                    android:text="✕" />
+                    android:src="@drawable/ic_close"
+                    app:tint="@color/key_text" />
             </LinearLayout>
 
             <FrameLayout

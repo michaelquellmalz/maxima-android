@@ -5,8 +5,20 @@
         android:id="@+id/gomaxima"
         android:title="@string/man_back_to_maxima"
         app:showAsAction="ifRoom|withText" />
-    <item android:id="@+id/man_contents" android:title="@string/man_contents" />
-    <item android:id="@+id/man_bigger" android:title="@string/man_bigger" />
-    <item android:id="@+id/man_smaller" android:title="@string/man_smaller" />
+    <item
+        android:id="@+id/man_contents"
+        android:icon="@drawable/ic_contents"
+        android:title="@string/man_contents"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/man_smaller"
+        android:icon="@drawable/ic_zoom_out"
+        android:title="@string/man_smaller"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/man_bigger"
+        android:icon="@drawable/ic_zoom_in"
+        android:title="@string/man_bigger"
+        app:showAsAction="ifRoom" />
     <item android:id="@+id/man_online" android:title="@string/man_online" />
 </menu>

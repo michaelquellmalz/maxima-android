@@ -13,6 +13,12 @@
         android:key="auto_completion_check_box_pref"
         android:title="@string/pref_completion"
         app:iconSpaceReserved="false" />
+    <SwitchPreferenceCompat
+        android:defaultValue="true"
+        android:key="auto_close_brackets"
+        android:summary="@string/pref_close_brackets_summary"
+        android:title="@string/pref_close_brackets"
+        app:iconSpaceReserved="false" />
     <ListPreference
         android:defaultValue="18"
         android:entries="@array/fontSize"

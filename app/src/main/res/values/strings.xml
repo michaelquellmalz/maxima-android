@@ -22,7 +22,6 @@
     <string name="OK">OK</string>
     <string name="installer_title">Maxima installer</string>
     <string name="install_instructions">Unpacking the Maxima data (about 100 MB). This happens after the app is installed or updated.</string>
-    <string name="install_additions">Installing plotting support</string>
     <string name="install_maxima_data">Installing Maxima data</string>
     <string name="install_maxima_binary">Installing the Lisp runtime</string>
     <string name="man_back_to_maxima">Maxima</string>
@@ -44,6 +43,11 @@
     <string name="menu_session_save">Save</string>
     <string name="menu_session_restore">Restore</string>
     <string name="menu_session_playback">Playback</string>
+    <string name="menu_session_export">Export as wxMaxima file (.wxm)</string>
+    <string name="toast_nothing_to_export">No commands to export yet.</string>
+    <string name="toast_exported">Exported.</string>
+    <string name="toast_export_failed">Could not write the file.</string>
+    <string name="wxmx_not_supported">.wxmx files cannot be loaded here. In wxMaxima, save the document as .wxm (File, Save As) and load that file.</string>
     <string name="menu_preference">Settings</string>
     <string name="menu_next_sample">Next example</string>
     <string name="menu_clear">Clear screen</string>
@@ -53,6 +57,9 @@
     <string name="confirm_restart">Restart Maxima? All variables and results of this session are lost.</string>
     <string name="restarting">Restarting Maxima…</string>
     <string name="toast_no_graph">No plot to show yet.</string>
+    <string name="worksheet_reset">(The worksheet display had to be restarted. Maxima is still running and keeps all variables and results.)</string>
+    <string name="toast_plot_gone">This plot is no longer available.</string>
+    <string name="plot_too_large">Plot too large to show here. Tap to open it.</string>
     <string name="toast_no_example">Tap an example in the manual first.</string>
     <string name="toast_last_example">That was the last line of the example.</string>
     <string name="toast_not_example">This is not a Maxima session example.</string>
@@ -94,6 +101,8 @@
     <string name="pref_extra_keys">Extra key row</string>
     <string name="pref_extra_keys_summary">Brackets, operators, newline and cursor keys above the input field</string>
     <string name="pref_completion">Auto completion</string>
+    <string name="pref_close_brackets">Close brackets</string>
+    <string name="pref_close_brackets_summary">Typing ( [ { or " also adds the closing one</string>
     <string name="pref_input_size">Input text size</string>
     <string name="pref_result_size">Result formula size</string>
 </resources>

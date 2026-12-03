@@ -135,34 +135,6 @@ public final class Platform {
         ViewCompat.requestApplyInsets(content);
     }
 
-    /**
-     * gnuplot's canvas output refers to its JavaScript helpers by a path
-     * compiled into gnuplot; point those references at the copies installed
-     * from assets/gnuplot-js.zip.
-     */
-    public static void fixGnuplotJsPaths(Context c, File html) {
-        try {
-            byte[] data = new byte[(int) html.length()];
-            int off = 0, n;
-            try (FileInputStream in = new FileInputStream(html)) {
-                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) {
-                    off += n;
-                }
-            }
-            String page = new String(data, 0, off, StandardCharsets.UTF_8);
-            String jsDir = "file://" + c.getFilesDir() + "/additions/gnuplot/js/";
-            String fixed = page.replaceAll(
-                    "(src|href)=\"[^\"]*?([A-Za-z_]+\\.(js|css|png))\"", "$1=\"" + jsDir + "$2\"");
-            if (!fixed.equals(page)) {
-                try (FileOutputStream out = new FileOutputStream(html)) {
-                    out.write(fixed.getBytes(StandardCharsets.UTF_8));
-                }
-            }
-        } catch (IOException e) {
-            android.util.Log.w("MoA", "could not adjust gnuplot page", e);
-        }
-    }
-
     /** Text the user can paste into a bug report. */
     public static String debugInfo(Context c, String extra) {
         StringBuilder sb = new StringBuilder();

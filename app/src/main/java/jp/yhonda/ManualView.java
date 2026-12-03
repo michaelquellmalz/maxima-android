@@ -13,10 +13,12 @@ import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import androidx.annotation.RequiresApi;
 import androidx.preference.PreferenceManager;
 
 import java.io.BufferedReader;
@@ -114,6 +116,13 @@ final class ManualView {
         }
     }
 
+    private Runnable onRendererGone;
+
+    /** What to do if the page's renderer ends; default: finish the activity. */
+    void setOnRendererGone(Runnable r) {
+        onRendererGone = r;
+    }
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     ManualView(Activity activity, WebView webview, final Listener listener) {
         this.activity = activity;
@@ -138,6 +147,19 @@ final class ManualView {
             }
         }, "MOAMAN");
         webview.setWebViewClient(new WebViewClient() {
+            /** Android ended the page's renderer (e.g. to free memory). */
+            @RequiresApi(26)
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                Log.w("MoA", "manual renderer gone, crashed: " + detail.didCrash());
+                if (onRendererGone != null) {
+                    onRendererGone.run();
+                } else {
+                    activity.finish();
+                }
+                return true;
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 // phone-friendly layout and tap-to-copy for examples

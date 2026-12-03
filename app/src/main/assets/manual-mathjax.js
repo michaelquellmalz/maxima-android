@@ -29,4 +29,30 @@
   mj.svg = mj.svg || {};
   // formulas wider than the screen are broken into lines
   if (!mj.svg.displayOverflow) mj.svg.displayOverflow = 'linebreak';
+
+  // The pages typeset only texinfo's @math (class tex2jax_process; the body
+  // has class tex2jax_ignore). Some sections (e.g. Struve functions) have
+  // formulas written as raw HTML, \(...\) and $$...$$: mark the paragraphs
+  // that contain them so that they are typeset too.
+  mj.tex = mj.tex || {};
+  var display = mj.tex.displayMath || [['\[', '\]']];
+  if (!display.some(function (d) { return d[0] === '$$'; })) display.push(['$$', '$$']);
+  mj.tex.displayMath = display;
+  function markRawMath() {
+    var blocks = document.querySelectorAll('p, dd, li, td, blockquote, div.display');
+    for (var i = 0; i < blocks.length; i++) {
+      var b = blocks[i];
+      if (b.closest('.tex2jax_process, pre, code')) continue;
+      var t = b.textContent;
+      if (t.indexOf('\(') >= 0 || t.indexOf('$$') >= 0 || t.indexOf('\[') >= 0) {
+        b.classList.add('tex2jax_process');
+      }
+    }
+  }
+  mj.startup = mj.startup || {};
+  var pageReady = mj.startup.pageReady;
+  mj.startup.pageReady = function () {
+    markRawMath();
+    return pageReady ? pageReady() : MathJax.startup.defaultPageReady();
+  };
 })();

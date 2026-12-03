@@ -41,6 +41,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ArrayAdapter;
@@ -53,6 +54,7 @@ import android.widget.LinearLayout;
 import android.widget.MultiAutoCompleteTextView;
 import android.widget.Toast;
 
+import androidx.annotation.RequiresApi;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -91,12 +93,14 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private boolean started;                 // first prompt seen
     private final StringBuilder startupText = new StringBuilder();
 
-    private File plotFile;
-    private long plotStamp;
+    // plots of this session (SVG files in plots/), in the order shown
+    private final List<File> plots = new ArrayList<>();
+    private static final int MAX_PLOT_FILES = 40;
 
     // manual pane (wide screens); its WebView is created when first opened
     private ManualView paneManual;
     private ExtraKeys extraKeys;
+    private BracketCloser bracketCloser;
     private boolean showImeOnFocus;
 
     // manual examples ("Next example")
@@ -112,6 +116,10 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private ActivityResultLauncher<Intent> installerLauncher;
     private ActivityResultLauncher<String[]> openScriptLauncher;
     private ActivityResultLauncher<String> savePngLauncher;
+    private ActivityResultLauncher<String> saveWxmLauncher;
+
+    // the commands sent in this session, for "Export as .wxm"
+    private final List<String> sessionInputs = new ArrayList<>();
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -122,8 +130,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         Platform.setUpScreen(this);
         updateTitle();
 
-        plotFile = new File(getFilesDir(), "maxout.html");
-        plotStamp = plotFile.lastModified();
+        deleteOldPlots(0);
         history = new CommandHistory(this);
 
         registerLaunchers();
@@ -173,6 +180,10 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         openScriptLauncher = registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(), uri -> {
                     if (uri != null) loadScript(uri);
+                });
+        saveWxmLauncher = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("application/octet-stream"), uri -> {
+                    if (uri != null) writeWxm(uri);
                 });
         savePngLauncher = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("image/png"), uri -> {
@@ -230,6 +241,15 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 openExternal(request.getUrl());
                 return true;
             }
+
+            /** Android ended the page's renderer (e.g. to free memory). */
+            @RequiresApi(26)
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                Log.w(TAG, "worksheet renderer gone, crashed: " + detail.didCrash());
+                if (view == webview) replaceWebView();
+                return true;
+            }
         });
         webview.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -239,6 +259,25 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             }
         });
         webview.loadUrl(CONSOLE_URL);
+    }
+
+    /**
+     * Puts a new worksheet in place of one whose renderer has ended. Maxima
+     * keeps running; only the display of earlier results is lost.
+     */
+    private void replaceWebView() {
+        ViewGroup parent = (ViewGroup) webview.getParent();
+        int index = parent.indexOfChild(webview);
+        ViewGroup.LayoutParams lp = webview.getLayoutParams();
+        parent.removeView(webview);
+        webview.destroy();
+        WebView fresh = new WebView(this);
+        fresh.setId(R.id.webView1);
+        parent.addView(fresh, index, lp);
+        pageReady = false;
+        pendingJs.clear();
+        setUpWebView();
+        js("moa.text", getString(R.string.worksheet_reset) + "\n");
     }
 
     /** Calls a function of the page with string/number arguments. */
@@ -276,6 +315,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         @JavascriptInterface
         public void resultTapped(final int index) {
             runOnUiThread(() -> showResultMenu(index));
+        }
+
+        @JavascriptInterface
+        public void plotTapped(final int index) {
+            runOnUiThread(() -> showPlot(index));
         }
 
         @JavascriptInterface
@@ -337,6 +381,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         stopB = findViewById(R.id.stopB);
         stopB.setOnClickListener(v -> interruptMaxima());
 
+        bracketCloser = new BracketCloser(editText);
+        editText.addTextChangedListener(bracketCloser);
         extraKeys = new ExtraKeys(editText, history);
         buildKeys();
     }
@@ -405,8 +451,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         }
         history.add(cmd);
         cmd = addTerminator(cmd);
+        sessionInputs.add(cmd);
         js("moa.input", cmd);
-        plotStamp = plotFile.lastModified();
         session.send(cmd);
         editText.setText("");
         // ready for the next command (some keyboards close after "send")
@@ -493,7 +539,6 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         }
         js("moa.prompt", prompt);
         updateBusy();
-        checkForPlot();
     }
 
     @Override
@@ -546,23 +591,36 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     // ------------------------------------------------------------ plots
 
-    private void checkForPlot() {
-        if (plotFile.exists() && plotFile.lastModified() != plotStamp) {
-            plotStamp = plotFile.lastModified();
-            showGraph();
-        }
+    /** A plot was made: show it in the worksheet. */
+    @Override
+    public void onPlot(File svg, String dataUrl) {
+        plots.add(svg);
+        js("moa.plot", plots.size() - 1, dataUrl == null ? "" : dataUrl,
+                getString(R.string.plot_too_large));
+        deleteOldPlots(MAX_PLOT_FILES);
     }
 
-    private void showGraph() {
-        if (!plotFile.exists()) {
-            Toast.makeText(this, R.string.toast_no_graph, Toast.LENGTH_LONG).show();
+    /**
+     * Keeps the newest {@code keep} plot files (the worksheet has its own
+     * copies; only "open the plot" needs the file).
+     */
+    private void deleteOldPlots(int keep) {
+        File[] files = new File(getFilesDir(), "plots").listFiles();
+        if (files == null || files.length <= keep) return;
+        java.util.Arrays.sort(files, (x, y) -> Long.compare(x.lastModified(), y.lastModified()));
+        for (int i = 0; i < files.length - keep; i++) files[i].delete();
+    }
+
+    /** Opens plot number n (zoom, copy, share, save). */
+    private void showPlot(int n) {
+        File svg = n >= 0 && n < plots.size() ? plots.get(n) : null;
+        if (svg == null || !svg.exists()) {
+            Toast.makeText(this, svg == null ? R.string.toast_no_graph : R.string.toast_plot_gone,
+                    Toast.LENGTH_LONG).show();
             return;
         }
-        Platform.fixGnuplotJsPaths(this, plotFile);
-        plotStamp = plotFile.lastModified();
         Intent intent = new Intent(this, HTMLActivity.class);
-        intent.putExtra("url", Uri.fromFile(plotFile).toString());
-        intent.putExtra("plot", true);
+        intent.putExtra(HTMLActivity.EXTRA_PLOT, svg.getAbsolutePath());
         startActivity(intent);
     }
 
@@ -695,6 +753,13 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     private void loadScript(Uri uri) {
         String name = displayName(uri);
+        if (name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".wxmx")) {
+            new AlertDialog.Builder(this)
+                    .setMessage(R.string.wxmx_not_supported)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            return;
+        }
         if (name == null || !name.matches("[A-Za-z0-9._-]+")) name = "script.mac";
         File dir = new File(getFilesDir(), "maxima-user");
         dir.mkdirs();
@@ -720,6 +785,46 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             return;
         }
         setInput("batch(\"" + target.getAbsolutePath() + "\");");
+    }
+
+    /**
+     * The commands of this session as a wxMaxima document (.wxm): one input
+     * cell per command. wxMaxima opens it, and batch() (Load script) runs it.
+     */
+    static String wxm(List<String> inputs) {
+        String created = "Created with Maxima on Android " + BuildConfig.VERSION_NAME;
+        StringBuilder sb = new StringBuilder();
+        sb.append("/* [wxMaxima batch file version 1] [ DO NOT EDIT BY HAND! ]*/\n");
+        sb.append("/* [ ").append(created).append(" ] */\n");
+        for (String in : inputs) {
+            sb.append("\n/* [wxMaxima: input   start ] */\n");
+            sb.append(in.replace("\r", "")).append('\n');
+            sb.append("/* [wxMaxima: input   end   ] */\n\n");
+        }
+        sb.append("\n/* Old versions of Maxima abort on loading files that end in a comment. */\n");
+        sb.append('"').append(created).append("\"$\n");
+        return sb.toString();
+    }
+
+    private void exportWxm() {
+        if (sessionInputs.isEmpty()) {
+            Toast.makeText(this, R.string.toast_nothing_to_export, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT)
+                .format(new java.util.Date());
+        saveWxmLauncher.launch("maxima-" + stamp + ".wxm");
+    }
+
+    private void writeWxm(Uri uri) {
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new IOException("cannot open " + uri);
+            out.write(wxm(sessionInputs).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Toast.makeText(this, R.string.toast_exported, Toast.LENGTH_SHORT).show();
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "export failed", e);
+            Toast.makeText(this, R.string.toast_export_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     private String displayName(Uri uri) {
@@ -756,13 +861,16 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         SharedPreferences p = prefs();
         editText.setTextSize(intPref(p, "fontSize1", 18));
         editText.setThreshold(p.getBoolean("auto_completion_check_box_pref", true) ? 2 : 1000);
+        bracketCloser.setEnabled(p.getBoolean("auto_close_brackets", true));
         LinearLayout keys = findViewById(R.id.extraKeys);
         keys.setVisibility(p.getBoolean("extra_keys", true) ? View.VISIBLE : View.GONE);
     }
 
     private void applyDisplayPreferences() {
         int size = intPref(prefs(), "fontSize2", 18);
-        js("moa.setMathSize", size);
+        // Formulas look larger than plain text of the same size (TeX fonts),
+        // so they get a smaller size than the setting's number.
+        js("moa.setMathSize", Math.max(10, Math.round(size * 0.85f)));
         js("moa.setTextSize", Math.max(10, Math.round(size * 0.85f)));
     }
 
@@ -812,7 +920,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         } else if (id == R.id.preference) {
             startActivity(new Intent(this, MoAPreferenceActivity.class));
         } else if (id == R.id.graph) {
-            showGraph();
+            showPlot(plots.size() - 1);
         } else if (id == R.id.quit) {
             quit();
         } else if (id == R.id.nextexample) {
@@ -829,6 +937,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             runCommand("srestore();");
         } else if (id == R.id.playback) {
             runCommand("playback();");
+        } else if (id == R.id.export_wxm) {
+            exportWxm();
         } else if (id == R.id.loadscript) {
             openScriptLauncher.launch(new String[]{"*/*"});
         } else if (id == R.id.clear) {
@@ -883,6 +993,10 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         findViewById(R.id.paneSmaller).setOnClickListener(v -> paneManual.zoom(false));
         findViewById(R.id.paneBigger).setOnClickListener(v -> paneManual.zoom(true));
         findViewById(R.id.paneClose).setOnClickListener(v -> closeManualPane());
+        for (int id : new int[]{R.id.paneContents, R.id.paneSmaller, R.id.paneBigger, R.id.paneClose}) {
+            View v = findViewById(id);
+            TooltipCompat.setTooltipText(v, v.getContentDescription());
+        }
     }
 
     /** Shows the manual: the given page, or (url null) the last page read. */
@@ -899,6 +1013,12 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                         new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.MATCH_PARENT));
                 paneManual = new ManualView(this, w, this::copyExample);
+                paneManual.setOnRendererGone(() -> {
+                    closeManualPane();
+                    ((FrameLayout) findViewById(R.id.manualContainer)).removeAllViews();
+                    paneManual.destroy();
+                    paneManual = null;
+                });
             }
             findViewById(R.id.manualPane).setVisibility(View.VISIBLE);
             findViewById(R.id.manualDivider).setVisibility(View.VISIBLE);

@@ -25,6 +25,9 @@
   var mathIsReady = false;
   var typesetChain = Promise.resolve();
   var batchInput = /^(\(%i\d+\) )(.+)$/;
+  // Results with longer TeX are not typeset unless asked (slow, and they
+  // need much memory); results with longer text show only its beginning.
+  var LONG_TEX = 20000, SHORT_TEXT = 3000;
 
   function sheet() { return document.getElementById('sheet'); }
 
@@ -93,6 +96,7 @@
 
   function typeset(r) {
     var math = r.el.querySelector('.math');
+    if (!mathIsReady) { pending.push(r); return; }
     typesetChain = typesetChain.then(function () {
       // Tell MathJax how wide the result may be, so long results are
       // broken into lines that fit the screen (phone or tablet).
@@ -102,12 +106,57 @@
         display: true, em: em, ex: em / 2, containerWidth: width
       });
     }).then(function (node) {
+      if (!r.el) return; // removed meanwhile
       math.textContent = '';
       math.appendChild(node);
       if (nearBottom()) scrollToEnd();
     }).catch(function (e) {
       console.log('MathJax failed: ' + e);
     });
+  }
+
+  // A result ends the current line of text.
+  function endLine() {
+    var last = sheet().lastChild;
+    if (last && last.nodeType === 3 && /[^\n]$/.test(last.data)) {
+      appendText('\n');
+    }
+  }
+
+  function button(label, onClick) {
+    var b = document.createElement('button');
+    b.className = 'more';
+    b.textContent = label;
+    b.addEventListener('click', function (e) {
+      e.stopPropagation(); // not a tap on the result
+      onClick();
+    });
+    return b;
+  }
+
+  // A long result: the beginning of its text, and buttons to show it all
+  // as text or as a formula.
+  function showLong(r, math, fallback) {
+    var text = r.text || r.tex;
+    if (text.length > SHORT_TEXT) {
+      fallback.textContent = text.substring(0, SHORT_TEXT) + ' …';
+    }
+    var bar = document.createElement('div');
+    bar.className = 'long';
+    var note = document.createElement('span');
+    note.textContent = 'Long result (' + text.length + ' characters). ';
+    bar.appendChild(note);
+    if (text.length > SHORT_TEXT) {
+      bar.appendChild(button('Show all text', function () {
+        fallback.textContent = text;
+        bar.removeChild(bar.querySelector('.all'));
+      })).classList.add('all');
+    }
+    bar.appendChild(button('Show as formula', function () {
+      math.removeChild(bar);
+      typeset(r);
+    }));
+    math.appendChild(bar);
   }
 
   window.moa = {
@@ -164,16 +213,43 @@
       });
       var r = { tex: tex, text: text, label: label, el: div };
       results.push(r);
+      var long = tex.length > LONG_TEX;
+      if (long) showLong(r, math, fallback);
       appending(function () {
-        // A result ends the current line of text.
-        var last = sheet().lastChild;
-        if (last && last.nodeType === 3 && /[^\n]$/.test(last.data)) {
-          appendText('\n');
-        }
+        endLine();
         sheet().appendChild(div);
       });
-      if (mathIsReady) typeset(r); else pending.push(r);
+      if (!long) {
+        if (mathIsReady) typeset(r); else pending.push(r);
+      }
       trim();
+    },
+
+    /**
+     * Plot number n: dataUrl is the SVG as a data: URL, or "" if it is too
+     * large to show here (then the text tooLarge is shown instead).
+     */
+    plot: function (n, dataUrl, tooLarge) {
+      var div = document.createElement('div');
+      div.className = 'plot';
+      if (dataUrl) {
+        var img = document.createElement('img');
+        img.alt = 'plot';
+        img.onload = function () { if (nearBottom()) scrollToEnd(); };
+        img.src = dataUrl;
+        div.appendChild(img);
+      } else {
+        div.className += ' placeholder';
+        div.textContent = tooLarge;
+      }
+      div.addEventListener('click', function () {
+        var b = bridge();
+        if (b) b.plotTapped(n);
+      });
+      appending(function () {
+        endLine();
+        sheet().appendChild(div);
+      });
     },
 
     /** Called once MathJax has started. */

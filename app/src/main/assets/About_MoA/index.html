@@ -42,11 +42,21 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     <code>%e</code>, <code>%i</code> and <code>sqrt</code>. <b>↑</b> and
     <b>↓</b> step through earlier commands; long-press <b>←</b> or <b>→</b> to
     jump to the start or end of the input.</li>
+  <li>Typing <code>(</code>, <code>[</code>, <code>{</code> or
+    <code>"</code> also adds the closing one (can be turned off in the
+    settings).</li>
   <li>Tap an earlier input to edit it again. Tap a result to copy it as Maxima
     input, as LaTeX or as an image, or to share or save it.</li>
   <li>Plots (<code>plot2d</code>, <code>plot3d</code>, <code>draw2d</code>,
-    <code>draw3d</code>, …) open in their own window, where you can share,
-    copy or save them as images.</li>
+    <code>draw3d</code>, …) appear in the worksheet. Tap a plot to zoom it
+    and to share, copy or save it as an image. 3D plots are pictures and
+    cannot be turned; use the <code>view</code> option
+    (e.g. <code>[elevation, 30], [azimuth, 60]</code> for
+    <code>plot3d</code>, <code>view=[60,30]</code> for <code>draw3d</code>)
+    to look from another side. wxMaxima's <code>wxplot2d</code>,
+    <code>wxdraw2d</code>, … work too.</li>
+  <li>Very long results are shown as the beginning of their text, with
+    buttons to show all of it or to typeset it as a formula.</li>
   <li>The book icon opens Maxima's reference manual; on large screens it
     opens next to the worksheet. Tap an example in it to run it, and use
     <b>Next example</b> for its following lines.</li>
@@ -54,9 +64,14 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     enter <code>? integrate</code> or <code>describe(integrate)</code>.</li>
   <li><b>Stop</b> (or <b>Interrupt computation</b>) stops a long calculation.
     <b>Restart Maxima</b> starts a fresh session.</li>
-  <li><b>Load script file</b> runs a <code>.mac</code> file with
-    <code>batch</code>. A file <code>maxima-init.mac</code> in the app's
-    files directory is loaded at start-up.</li>
+  <li><b>Load script file</b> runs a <code>.mac</code> or
+    <code>.wxm</code> file with <code>batch</code> (<code>.wxmx</code> files
+    cannot be read: save them as <code>.wxm</code> in wxMaxima). A file
+    <code>maxima-init.mac</code> in the app's files directory is loaded at
+    start-up.</li>
+  <li><b>Session › Export as wxMaxima file</b> saves the commands of this
+    session as a <code>.wxm</code> file, which wxMaxima opens and this app
+    can load again.</li>
 </ul>
 
 <h2>Limits</h2>
