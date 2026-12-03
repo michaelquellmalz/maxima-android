@@ -29,8 +29,9 @@ public final class MoAPreferenceActivity extends AppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Platform.edgeToEdge(this);
         setContentView(R.layout.preferences);
-        Platform.applyWindowInsets(this);
+        Platform.setUpScreen(this);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(R.string.menu_preference);

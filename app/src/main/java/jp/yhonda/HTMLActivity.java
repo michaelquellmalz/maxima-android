@@ -54,8 +54,9 @@ public class HTMLActivity extends AppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Platform.edgeToEdge(this);
         setContentView(R.layout.htmlactivity);
-        Platform.applyWindowInsets(this);
+        Platform.setUpScreen(this);
         isPlot = getIntent().getBooleanExtra("plot", false);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);

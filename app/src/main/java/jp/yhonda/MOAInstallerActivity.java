@@ -57,8 +57,9 @@ public final class MOAInstallerActivity extends AppCompatActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Platform.edgeToEdge(this);
         setContentView(R.layout.moainstallerview);
-        Platform.applyWindowInsets(this, false);
+        Platform.setUpScreen(this);
         msg = findViewById(R.id.checkedTextView1);
         // the installation must not be interrupted half way
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

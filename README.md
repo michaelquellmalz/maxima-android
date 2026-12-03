@@ -1,13 +1,14 @@
-# Maxima on Android (revival)
+# Maxima on Android
 
-An effort to bring **Maxima on Android** back: the full Maxima computer
-algebra system on Android phones and tablets, with formulas rendered by
-MathJax.
+The full Maxima computer algebra system on Android phones and tablets,
+with formulas rendered by MathJax.
 
 The original app was written by **Yasuaki Honda** (2012–2019) and is no
 longer on Google Play. This repository continues his work from
-[YasuakiHonda/Maxima-on-Android-AS](https://github.com/YasuakiHonda/Maxima-on-Android-AS).
-His original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
+[YasuakiHonda/Maxima-on-Android-AS](https://github.com/YasuakiHonda/Maxima-on-Android-AS);
+his original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
+
+Current maintainer: **Michael Quellmalz**.
 
 ## Status: early development, test builds only
 
@@ -43,7 +44,7 @@ His original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
   tablets.
 * MathJax 4 (offline, 12 MB) instead of MathJax 2.7 and jQuery Mobile
   (35 MB). Long formulas are broken across lines.
-* Extra key row: brackets, operators, `:`, `:=`, `%pi`, `%e`, `%i`, `sqrt`,
+* Extra key row: brackets, operators, `:`, `%pi`, `%e`, `%i`, `sqrt`,
   newline, and cursor keys. ↑ and ↓ step through the command history.
 * Results can be copied as Maxima input, as LaTeX or as an image, and shared
   or saved. Plots can be shared, copied or saved as PNG.

@@ -19,9 +19,15 @@ package jp.yhonda;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Color;
 import android.os.Build;
 import android.view.View;
 
+import androidx.activity.ComponentActivity;
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.Toolbar;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -94,19 +100,35 @@ public final class Platform {
      * Apps targeting Android 15+ are drawn edge to edge. Keep the content
      * clear of the navigation bar, display cut-outs and the keyboard.
      */
-    public static void applyWindowInsets(Activity activity) {
-        applyWindowInsets(activity, false);
+    /**
+     * Call before setContentView: the window is drawn edge to edge on every
+     * Android version (Android 15+ always does this), with light status bar
+     * icons over the app bar.
+     */
+    public static void edgeToEdge(ComponentActivity activity) {
+        EdgeToEdge.enable(activity, SystemBarStyle.dark(Color.TRANSPARENT));
     }
 
-    /** padTop: also keep clear of the status bar (screens without an app bar). */
-    public static void applyWindowInsets(Activity activity, final boolean padTop) {
+    /**
+     * Call after setContentView: makes the layout's Toolbar (layout/toolbar.xml)
+     * the app bar and keeps the content clear of the system bars, display
+     * cutouts and the keyboard. The app bar's colour extends under the status
+     * bar; screens without a Toolbar are padded below the status bar instead.
+     */
+    public static void setUpScreen(AppCompatActivity activity) {
+        final Toolbar toolbar = activity.findViewById(R.id.toolbar);
+        if (toolbar != null) activity.setSupportActionBar(toolbar);
         View content = activity.findViewById(android.R.id.content);
         if (content == null) return;
         ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
             Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout());
             Insets ime = insets.getInsets(WindowInsetsCompat.Type.ime());
-            v.setPadding(bars.left, padTop ? bars.top : 0, bars.right,
+            if (toolbar != null) {
+                toolbar.setPadding(toolbar.getPaddingLeft(), bars.top,
+                        toolbar.getPaddingRight(), toolbar.getPaddingBottom());
+            }
+            v.setPadding(bars.left, toolbar != null ? 0 : bars.top, bars.right,
                     Math.max(bars.bottom, ime.bottom));
             return insets;
         });

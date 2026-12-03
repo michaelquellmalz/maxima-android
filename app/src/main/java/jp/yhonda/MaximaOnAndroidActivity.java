@@ -113,8 +113,9 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         PreferenceManager.setDefaultValues(this, R.xml.preference, false);
+        Platform.edgeToEdge(this);
         setContentView(R.layout.main);
-        Platform.applyWindowInsets(this);
+        Platform.setUpScreen(this);
 
         plotFile = new File(getFilesDir(), "maxout.html");
         plotStamp = plotFile.lastModified();

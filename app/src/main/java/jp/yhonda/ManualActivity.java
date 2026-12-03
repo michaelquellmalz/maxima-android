@@ -46,8 +46,9 @@ public class ManualActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        Platform.edgeToEdge(this);
         setContentView(R.layout.htmlactivity);
-        Platform.applyWindowInsets(this);
+        Platform.setUpScreen(this);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(getString(R.string.title_manual, BuildConfig.MAXIMA_VERSION));
