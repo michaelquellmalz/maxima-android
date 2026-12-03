@@ -21,6 +21,7 @@ package jp.yhonda;
 import android.annotation.SuppressLint;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.Configuration;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
@@ -33,6 +34,7 @@ import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
@@ -43,6 +45,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.MultiAutoCompleteTextView;
 import android.widget.Toast;
@@ -52,6 +56,8 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.preference.PreferenceManager;
 
 import org.json.JSONException;
@@ -85,6 +91,10 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private File plotFile;
     private long plotStamp;
 
+    // manual pane (wide screens); its WebView is created when first opened
+    private ManualView paneManual;
+    private boolean showImeOnFocus;
+
     // manual examples ("Next example")
     private String[] exampleCommands;
     private int exampleIndex;
@@ -96,7 +106,6 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private byte[] pngToSave;
 
     private ActivityResultLauncher<Intent> installerLauncher;
-    private ActivityResultLauncher<Intent> manualLauncher;
     private ActivityResultLauncher<String[]> openScriptLauncher;
     private ActivityResultLauncher<String> savePngLauncher;
 
@@ -114,10 +123,15 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         registerLaunchers();
         setUpWebView();
         setUpInput();
+        setUpManualPane();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
+                if (isPaneOpen()) {
+                    if (!paneManual.goBack()) closeManualPane();
+                    return;
+                }
                 // Keep the Maxima session: just move the app to the background.
                 moveTaskToBack(true);
             }
@@ -148,14 +162,6 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                                 .setNegativeButton(R.string.menu_quit, (d, w) -> finish())
                                 .setCancelable(false)
                                 .show();
-                    }
-                });
-        manualLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(), result -> {
-                    Intent data = result.getData();
-                    if (result.getResultCode() == RESULT_OK && data != null) {
-                        String cmd = data.getStringExtra("maxima command");
-                        if (cmd != null) copyExample(cmd);
                     }
                 });
         openScriptLauncher = registerForActivityResult(
@@ -317,8 +323,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             return true;
         });
         editText.setTokenizer(new MaximaTokenizer());
-        editText.setAdapter(new ArrayAdapter<>(this,
-                android.R.layout.simple_dropdown_item_1line,
+        editText.setAdapter(new CompletionAdapter(
                 getResources().getStringArray(R.array.MaximaCompletionList)));
 
         enterB = findViewById(R.id.enterB);
@@ -333,7 +338,53 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private void setInput(String text) {
         editText.setText(text);
         editText.setSelection(text.length());
+        focusInput();
+    }
+
+    /** Puts the cursor into the input field and shows the keyboard. */
+    private void focusInput() {
         editText.requestFocus();
+        if (hasWindowFocus()) {
+            WindowCompat.getInsetsController(getWindow(), editText).show(WindowInsetsCompat.Type.ime());
+        } else {
+            // e.g. coming back from the manual: the keyboard can only be
+            // shown once this window has the focus again
+            showImeOnFocus = true;
+        }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && showImeOnFocus) {
+            showImeOnFocus = false;
+            editText.post(() -> WindowCompat.getInsetsController(getWindow(), editText)
+                    .show(WindowInsetsCompat.Type.ime()));
+        }
+    }
+
+    /**
+     * Completion suggestions, each with a button that opens the manual entry
+     * of the function (if the manual has one).
+     */
+    private final class CompletionAdapter extends ArrayAdapter<String> {
+        CompletionAdapter(String[] items) {
+            super(MaximaOnAndroidActivity.this, R.layout.completion_item, android.R.id.text1, items);
+        }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            View v = super.getView(position, convertView, parent);
+            final String name = getItem(position);
+            ImageButton help = v.findViewById(R.id.completionHelp);
+            boolean has = name != null && ManualView.hasHelp(MaximaOnAndroidActivity.this, name);
+            help.setVisibility(has ? View.VISIBLE : View.INVISIBLE);
+            help.setOnClickListener(b -> {
+                editText.dismissDropDown();
+                showHelp(name);
+            });
+            return v;
+        }
     }
 
     private void submit() {
@@ -349,6 +400,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         plotStamp = plotFile.lastModified();
         session.send(cmd);
         editText.setText("");
+        // ready for the next command (some keyboards close after "send")
+        focusInput();
         updateBusy();
     }
 
@@ -415,6 +468,12 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public void onResult(String label, String tex, String text) {
         js("moa.result", label, tex, text);
+    }
+
+    /** describe(name) or "? name": open the manual there. */
+    @Override
+    public void onHelp(String topic) {
+        showHelp(topic);
     }
 
     @Override
@@ -729,7 +788,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         } else if (id == R.id.nextexample) {
             nextExample();
         } else if (id == R.id.man) {
-            showManual();
+            if (isPaneOpen()) {
+                closeManualPane();
+            } else {
+                showManual(null);
+            }
         } else if (id == R.id.save) {
             runCommand("ssave();");
         } else if (id == R.id.restore) {
@@ -761,15 +824,95 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         submit();
     }
 
-    private void showManual() {
-        String url = ManualActivity.manualUrl(this);
-        if (url == null) {
-            openExternal(Uri.parse(ManualActivity.ONLINE_MANUAL));
+    // ------------------------------------------------------------ manual
+
+    /**
+     * The manual is shown next to the worksheet if the window is wide enough
+     * (tablets, large foldables, desktop windows; not phones in landscape,
+     * which are too low), otherwise in ManualActivity.
+     */
+    private boolean isWide() {
+        Configuration c = getResources().getConfiguration();
+        return c.screenWidthDp >= 840 && c.screenHeightDp >= 480;
+    }
+
+    private boolean isPaneOpen() {
+        return findViewById(R.id.manualPane).getVisibility() == View.VISIBLE;
+    }
+
+    private void setUpManualPane() {
+        findViewById(R.id.paneContents).setOnClickListener(v -> paneManual.contents());
+        findViewById(R.id.paneSmaller).setOnClickListener(v -> paneManual.zoom(false));
+        findViewById(R.id.paneBigger).setOnClickListener(v -> paneManual.zoom(true));
+        findViewById(R.id.paneClose).setOnClickListener(v -> closeManualPane());
+    }
+
+    /** Shows the manual: the given page, or (url null) the last page read. */
+    private void showManual(String url) {
+        if (ManualView.manualUrl(this) == null) {
+            // this build has no bundled manual
+            openExternal(Uri.parse(ManualView.ONLINE_MANUAL));
             return;
         }
-        Intent intent = new Intent(this, ManualActivity.class);
-        intent.putExtra("url", url);
-        manualLauncher.launch(intent);
+        if (isWide()) {
+            if (paneManual == null) {
+                WebView w = new WebView(this);
+                ((FrameLayout) findViewById(R.id.manualContainer)).addView(w,
+                        new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT));
+                paneManual = new ManualView(this, w, this::copyExample);
+            }
+            findViewById(R.id.manualPane).setVisibility(View.VISIBLE);
+            findViewById(R.id.manualDivider).setVisibility(View.VISIBLE);
+            if (url != null) {
+                paneManual.load(url);
+            } else {
+                paneManual.showLastPage();
+            }
+        } else {
+            // ManualActivity stays alive behind the worksheet, so switching
+            // back and forth keeps the place in the manual.
+            Intent intent = new Intent(this, ManualActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+            if (url != null) intent.putExtra("url", url);
+            startActivity(intent);
+        }
+    }
+
+    private void closeManualPane() {
+        findViewById(R.id.manualPane).setVisibility(View.GONE);
+        findViewById(R.id.manualDivider).setVisibility(View.GONE);
+        focusInput();
+    }
+
+    /** Opens the manual at a function or variable. */
+    private void showHelp(String name) {
+        if (ManualView.manualUrl(this) == null) {
+            openExternal(Uri.parse(ManualView.ONLINE_MANUAL));
+            return;
+        }
+        String url = ManualView.helpUrl(this, name);
+        if (url == null) {
+            Toast.makeText(this, getString(R.string.toast_no_help, name), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        showManual(url);
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // e.g. a foldable was folded or the window made narrow
+        if (isPaneOpen() && !isWide()) closeManualPane();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        // an example tapped in ManualActivity
+        String example = intent.getStringExtra(ManualActivity.EXTRA_EXAMPLE);
+        if (example != null) copyExample(example);
     }
 
     private void quit() {
@@ -788,6 +931,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     protected void onDestroy() {
         // Do not leave a Maxima process behind.
         if (session != null) session.stop();
+        if (paneManual != null) paneManual.destroy();
         webview.removeJavascriptInterface("MOA");
         webview.destroy();
         super.onDestroy();

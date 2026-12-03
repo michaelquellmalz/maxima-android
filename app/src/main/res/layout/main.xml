@@ -1,95 +1,181 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Worksheet and input on the left; on wide screens (see
+     MaximaOnAndroidActivity.isWide) the manual can be shown on the right. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/sheet_background"
-    android:orientation="vertical">
+    android:orientation="horizontal">
 
-    <!-- The worksheet scrolls inside the WebView itself, so only the visible
-         part of a long session is rendered. -->
-    <WebView
-        android:id="@+id/webView1"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/divider" />
-
-    <!-- Extra keys for Maxima: symbols scroll, the cursor keys stay put. -->
     <LinearLayout
-        android:id="@+id/extraKeys"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@color/keys_background"
-        android:orientation="horizontal">
+        android:id="@+id/consolePane"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-        <HorizontalScrollView
-            android:layout_width="0dp"
+        <!-- The worksheet scrolls inside the WebView itself, so only the visible
+             part of a long session is rendered. -->
+        <WebView
+            android:id="@+id/webView1"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:background="@color/divider" />
+
+        <!-- Extra keys for Maxima: symbols scroll, the cursor keys stay put. -->
+        <LinearLayout
+            android:id="@+id/extraKeys"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:fillViewport="true"
-            android:scrollbars="none">
+            android:background="@color/keys_background"
+            android:orientation="horizontal">
+
+            <HorizontalScrollView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:fillViewport="true"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/symbolKeys"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <View
+                android:layout_width="1dp"
+                android:layout_height="match_parent"
+                android:background="@color/divider" />
 
             <LinearLayout
-                android:id="@+id/symbolKeys"
+                android:id="@+id/cursorKeys"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:orientation="horizontal" />
-        </HorizontalScrollView>
-
-        <View
-            android:layout_width="1dp"
-            android:layout_height="match_parent"
-            android:background="@color/divider" />
+        </LinearLayout>
 
         <LinearLayout
-            android:id="@+id/cursorKeys"
-            android:layout_width="wrap_content"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <MultiAutoCompleteTextView
+                android:id="@+id/editText1"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:completionThreshold="2"
+                android:hint="@string/input_hint"
+                android:imeOptions="actionSend|flagNoExtractUi"
+                android:importantForAutofill="no"
+                android:maxLines="6"
+                android:minHeight="48dp"
+                android:scrollHorizontally="false"
+                android:typeface="monospace" />
+
+            <Button
+                android:id="@+id/stopB"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:text="@string/stop"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/enterB"
+                style="?android:attr/buttonStyleSmall"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="48dp"
+                android:text="@string/enter" />
+        </LinearLayout>
     </LinearLayout>
 
+    <View
+        android:id="@+id/manualDivider"
+        android:layout_width="1dp"
+        android:layout_height="match_parent"
+        android:background="@color/divider"
+        android:visibility="gone" />
+
+    <!-- The manual's WebView is created when the pane is first opened. -->
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp">
+        android:id="@+id/manualPane"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical"
+        android:visibility="gone">
 
-        <MultiAutoCompleteTextView
-            android:id="@+id/editText1"
-            android:layout_width="0dp"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:completionThreshold="2"
-            android:hint="@string/input_hint"
-            android:imeOptions="actionSend|flagNoExtractUi"
-            android:importantForAutofill="no"
-            android:maxLines="6"
-            android:minHeight="48dp"
-            android:scrollHorizontally="false"
-            android:typeface="monospace" />
+            android:background="@color/keys_background"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/stopB"
-            style="?android:attr/buttonStyleSmall"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="48dp"
-            android:text="@string/stop"
-            android:visibility="gone" />
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:singleLine="true"
+                android:text="@string/menu_manual"
+                android:textColor="@color/key_text"
+                android:textStyle="bold" />
 
-        <Button
-            android:id="@+id/enterB"
-            style="?android:attr/buttonStyleSmall"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:minWidth="48dp"
-            android:text="@string/enter" />
+            <Button
+                android:id="@+id/paneContents"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="@string/man_contents" />
+
+            <Button
+                android:id="@+id/paneSmaller"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/man_smaller"
+                android:minWidth="48dp"
+                android:text="A−" />
+
+            <Button
+                android:id="@+id/paneBigger"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/man_bigger"
+                android:minWidth="48dp"
+                android:text="A+" />
+
+            <Button
+                android:id="@+id/paneClose"
+                style="?attr/borderlessButtonStyle"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:contentDescription="@string/close_manual"
+                android:minWidth="48dp"
+                android:text="✕" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/manualContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
     </LinearLayout>
 
 </LinearLayout>

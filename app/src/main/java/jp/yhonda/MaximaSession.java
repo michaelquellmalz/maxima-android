@@ -46,13 +46,15 @@ import java.util.concurrent.Executors;
  *
  * Output protocol (set up by init.lisp):
  *   U+0004 ends every prompt;
- *   U+0002 label U+001F tex U+001F text U+0003 is a displayed result.
+ *   U+0002 label U+001F tex U+001F text U+0003 is a displayed result;
+ *   U+0005 name U+0003 asks for the manual entry of name (describe, ?).
  */
 public final class MaximaSession {
     private static final String TAG = "MoA";
     private static final char PROMPT_END = '\u0004';
     private static final char MATH_START = '\u0002';
     private static final char MATH_END = '\u0003';
+    private static final char HELP_START = '\u0005';
     private static final char FIELD_SEP = '\u001f';
 
     public interface Listener {
@@ -61,6 +63,9 @@ public final class MaximaSession {
 
         /** A displayed result. label is "" or e.g. "%o3". */
         void onResult(String label, String tex, String text);
+
+        /** describe(name) or "? name": show the manual entry of name. */
+        void onHelp(String name);
 
         /** Maxima waits for input; prompt is e.g. "(%i3) ". */
         void onPrompt(String prompt);
@@ -182,7 +187,8 @@ public final class MaximaSession {
     private void readLoop(InputStream in) {
         Reader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
         StringBuilder text = new StringBuilder();
-        StringBuilder math = null; // non-null while inside a result
+        StringBuilder math = null; // non-null while inside a result or help record
+        boolean help = false;      // the record is a help request
         char[] buf = new char[8192];
         try {
             int n;
@@ -191,14 +197,19 @@ public final class MaximaSession {
                     char c = buf[i];
                     if (math != null) {
                         if (c == MATH_END) {
-                            emitResult(math.toString());
+                            if (help) {
+                                emitHelp(math.toString());
+                            } else {
+                                emitResult(math.toString());
+                            }
                             math = null;
                         } else {
                             math.append(c);
                         }
-                    } else if (c == MATH_START) {
+                    } else if (c == MATH_START || c == HELP_START) {
                         emitText(text);
                         math = new StringBuilder();
+                        help = c == HELP_START;
                     } else if (c == PROMPT_END) {
                         emitPrompt(text);
                     } else if (c != '\r') {
@@ -253,6 +264,11 @@ public final class MaximaSession {
         final String tex = f.length > 1 ? f[1] : "";
         final String text = f.length > 2 ? f[2] : "";
         post(() -> listener.onResult(label, tex, text));
+    }
+
+    private void emitHelp(String name) {
+        final String topic = name.trim();
+        post(() -> listener.onHelp(topic));
     }
 
     /** Delivers an event on the main thread unless this session was stopped. */

@@ -18,68 +18,31 @@
 
 package jp.yhonda;
 
-import android.annotation.SuppressLint;
-import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.Menu;
 import android.view.MenuItem;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.Toast;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.preference.PreferenceManager;
-
-import java.io.IOException;
-import java.io.InputStream;
 
 /**
- * The Maxima manual (built for the bundled Maxima version). Tapping an
- * example copies its input lines to Maxima ("Next example" in the menu
- * steps through them).
+ * The Maxima manual, full screen (on wide screens it is shown as a pane in
+ * the main activity instead). "Maxima" brings the worksheet to the front and
+ * keeps this activity, so switching back shows the same place in the manual.
+ * Tapping an example sends its input lines to the worksheet ("Next example"
+ * in its menu steps through them).
+ *
+ * Intent extra "url": page to show; without it the last page read is shown.
  */
 public class ManualActivity extends AppCompatActivity {
-    static final String ONLINE_MANUAL = "https://maxima.sourceforge.io/docs/manual/";
-    private static final String DOC_ASSET = "maxima-doc";
+    /** Extra of the intent to MaximaOnAndroidActivity: a tapped example. */
+    static final String EXTRA_EXAMPLE = "maxima command";
 
-    private WebView webview;
+    private ManualView manual;
 
-    private static final String ASSET_URL = "file:///android_asset/";
-    private static final String INDEX_URL = ASSET_URL + DOC_ASSET + "/index.html";
-
-    /**
-     * URL of the page of the bundled manual read last (or its contents page),
-     * or null if this build has no manual.
-     */
-    static String manualUrl(Context c) {
-        if (!assetExists(c, DOC_ASSET + "/index.html")) return null;
-        String last = PreferenceManager.getDefaultSharedPreferences(c).getString(LAST_PAGE, null);
-        // the page may be gone after an update to a newer manual
-        if (last != null && last.startsWith(ASSET_URL)
-                && assetExists(c, last.substring(ASSET_URL.length()).replaceAll("#.*$", ""))) {
-            return last;
-        }
-        return INDEX_URL;
-    }
-
-    private static final String LAST_PAGE = "manLastUrl";
-
-    private static boolean assetExists(Context c, String path) {
-        try (InputStream in = c.getAssets().open(path)) {
-            return true;
-        } catch (IOException e) {
-            return false;
-        }
-    }
-
-    @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -89,61 +52,28 @@ public class ManualActivity extends AppCompatActivity {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(getString(R.string.title_manual, BuildConfig.MAXIMA_VERSION));
         }
-        webview = findViewById(R.id.webViewInHTMLActivity);
-        WebSettings s = webview.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setAllowFileAccess(false); // assets only
-        s.setAllowContentAccess(false);
-        s.setBuiltInZoomControls(true);
-        s.setDisplayZoomControls(false);
-        s.setTextZoom(PreferenceManager.getDefaultSharedPreferences(this).getInt("manTextZoom", 100));
-        webview.addJavascriptInterface(new Bridge(), "MOAMAN");
-        webview.setWebViewClient(new WebViewClient() {
-            @Override
-            public void onPageFinished(WebView view, String url) {
-                // phone-friendly layout and tap-to-copy for examples
-                view.evaluateJavascript(
-                        "(function(){if(!document.querySelector('meta[name=viewport]')){"
-                                + "var m=document.createElement('meta');m.name='viewport';"
-                                + "m.content='width=device-width, initial-scale=1';"
-                                + "document.head.appendChild(m);}"
-                                + "var st=document.createElement('style');"
-                                + "st.textContent='body{margin:6px;overflow-wrap:anywhere}"
-                                + "pre{white-space:pre-wrap}img{max-width:100%;height:auto}"
-                                + "pre.example,pre.example-preformatted{background:#f3f3f3;padding:4px}';"
-                                + "document.head.appendChild(st);"
-                                + "var s=document.createElement('script');"
-                                + "s.src='" + ASSET_URL + "copyExample.js';"
-                                + "document.head.appendChild(s);})()", null);
-                if (url.startsWith(ASSET_URL + DOC_ASSET + "/")) {
-                    PreferenceManager.getDefaultSharedPreferences(ManualActivity.this).edit()
-                            .putString(LAST_PAGE, url).apply();
-                }
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri uri = request.getUrl();
-                if (uri.toString().startsWith(ASSET_URL)) return false;
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (android.content.ActivityNotFoundException ignored) {
-                }
-                return true;
-            }
-        });
+        WebView webview = findViewById(R.id.webViewInHTMLActivity);
+        manual = new ManualView(this, webview, this::sendExample);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                if (webview.canGoBack()) {
-                    webview.goBack();
-                } else {
-                    finish();
-                }
+                if (!manual.goBack()) finish();
             }
         });
         String url = getIntent().getStringExtra("url");
-        if (url != null) webview.loadUrl(url);
+        if (url != null) {
+            manual.load(url);
+        } else {
+            manual.showLastPage();
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String url = intent.getStringExtra("url");
+        if (url != null) manual.load(url);
     }
 
     @Override
@@ -156,44 +86,34 @@ public class ManualActivity extends AppCompatActivity {
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
         if (id == android.R.id.home || id == R.id.gomaxima) {
-            finish();
+            toWorksheet(null);
         } else if (id == R.id.man_contents) {
-            webview.loadUrl(INDEX_URL);
+            manual.contents();
         } else if (id == R.id.man_bigger || id == R.id.man_smaller) {
-            int zoom = webview.getSettings().getTextZoom() + (id == R.id.man_bigger ? 15 : -15);
-            zoom = Math.max(50, Math.min(250, zoom));
-            webview.getSettings().setTextZoom(zoom);
-            PreferenceManager.getDefaultSharedPreferences(this).edit().putInt("manTextZoom", zoom).apply();
+            manual.zoom(id == R.id.man_bigger);
         } else if (id == R.id.man_online) {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ONLINE_MANUAL)));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(ManualView.ONLINE_MANUAL)));
         } else {
             return super.onOptionsItemSelected(item);
         }
         return true;
     }
 
-    private void exampleTapped(String text) {
-        if (!text.trim().startsWith("(%i")) {
-            Toast.makeText(this, R.string.toast_not_example, Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Intent data = new Intent();
-        data.putExtra("maxima command", text);
-        setResult(RESULT_OK, data);
-        finish();
+    private void sendExample(String text) {
+        toWorksheet(text);
     }
 
-    private final class Bridge {
-        @JavascriptInterface
-        public void copyExample(final String text) {
-            Log.v("MoAMan", "example tapped");
-            runOnUiThread(() -> exampleTapped(text));
-        }
+    /** Brings the worksheet to the front, keeping this activity behind it. */
+    private void toWorksheet(String example) {
+        Intent intent = new Intent(this, MaximaOnAndroidActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+        if (example != null) intent.putExtra(EXTRA_EXAMPLE, example);
+        startActivity(intent);
     }
 
     @Override
     protected void onDestroy() {
-        webview.destroy();
+        manual.destroy();
         super.onDestroy();
     }
 }

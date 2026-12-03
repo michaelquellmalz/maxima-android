@@ -101,7 +101,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: engine-out/assets/maxima-doc
-          key: manual-${{ hashFiles('engine/build-manual.sh', 'engine/build-engine.sh', 'gradle.properties') }}-v1
+          key: manual-${{ hashFiles('engine/build-manual.sh', 'engine/manual-index.pl', 'engine/build-engine.sh', 'gradle.properties') }}-v1
 
       - name: Build the manual
         if: steps.cache.outputs.cache-hit != 'true'

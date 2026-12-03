@@ -47,6 +47,10 @@ His original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
   newline, and cursor keys. ↑ and ↓ step through the command history.
 * Results can be copied as Maxima input, as LaTeX or as an image, and shared
   or saved. Plots can be shared, copied or saved as PNG.
+* Manual one tap away (book icon), next to the worksheet on large screens.
+  Completion suggestions have a help button; `? name` and `describe(name)`
+  open the manual at that function.
+* After a command is sent, the cursor stays in the input field.
 * Stop button to interrupt a computation, Restart Maxima, and
   "Copy debug info" for bug reports.
 

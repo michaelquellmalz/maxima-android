@@ -12,6 +12,7 @@
 #
 # Output (in $OUT, default ./engine-out):
 #   assets/maxima-doc/index.html, *.html, manual.css, figures/*.png|gif|jpg
+#   assets/maxima-doc/function-index.txt  (function name -> page, for help)
 # The pages load MathJax from the app (assets/mathjax, set up by
 # assets/manual-mathjax.js) instead of from a CDN, so they work offline.
 #
@@ -73,6 +74,10 @@ perl -0pi -e 's{<script[^>]*id="MathJax-script"[^>]*src="https://cdn\.jsdelivr\.
 if grep -l 'src="https://cdn\.jsdelivr\.net' "$DEST"/*.html; then
   echo "WARNING: some pages above still load MathJax from the CDN"
 fi
+
+# name -> page table for "help" in the app (completion list, describe, ?)
+perl "$HERE/manual-index.pl" "$DEST/Function-and-Variable-Index.html" > "$DEST/function-index.txt"
+echo "$(wc -l < "$DEST/function-index.txt") entries in function-index.txt"
 
 du -sh "$DEST"
 echo "Manual build finished"

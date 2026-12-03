@@ -29,7 +29,9 @@
 ;;;   - every prompt ends with the character U+0004;
 ;;;   - every displayed result is sent as
 ;;;       U+0002 label U+001F TeX U+001F one-line input form U+0003
-;;;     (label is empty for results without an output label).
+;;;     (label is empty for results without an output label);
+;;;   - describe(name) and "? name" send U+0005 name U+0003, and the app
+;;;     opens the manual there.
 
 ;;; Run a form; report but do not stop on errors, so one broken
 ;;; setting cannot keep Maxima from starting.
@@ -116,11 +118,15 @@
                       name)
               (funcall *moa-maxima-load* filename)))))
 
-;;; describe(cmd) / ? cmd use the info files, which are not installed
+;;; describe(cmd) / ? cmd: the info files are not installed; ask the app
+;;; to open the manual at cmd instead (U+0005 name U+0003, see the header).
 (defmspec $describe (x)
-  (declare (ignore x))
-  (format t "~&Help is in the manual: open it from the app's menu.~%")
-  '$done)
+  (let ((topic (cadr x)))
+    (format t "~C~A~C" (code-char 5)
+            (moa-strip-controls (if topic ($sconcat topic) ""))
+            (code-char 3))
+    (finish-output)
+    t))
 
 ;;; ---------------------------------------------------------------------
 ;;; TeX output for MathJax.
@@ -176,7 +182,7 @@
 (defun moa-strip-controls (s)
   ;; the protocol characters must not appear inside a field
   (substitute-if #\space
-                 #'(lambda (c) (member (char-code c) '(2 3 4 31)))
+                 #'(lambda (c) (member (char-code c) '(2 3 4 5 31)))
                  s))
 
 ;;; Results are sent to the app as TeX (see the header of this file).

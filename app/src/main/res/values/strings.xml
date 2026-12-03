@@ -27,6 +27,9 @@
     <string name="man_bigger">Larger text</string>
     <string name="man_smaller">Smaller text</string>
     <string name="man_online">Online manual</string>
+    <string name="help_for_function">Manual entry</string>
+    <string name="close_manual">Close the manual</string>
+    <string name="toast_no_help">The manual has no entry for %1$s.</string>
     <string name="title_manual">Maxima %1$s manual</string>
     <string name="title_plot">Plot</string>
     <string name="menu_about">About</string>
