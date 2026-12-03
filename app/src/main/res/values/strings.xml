@@ -1,25 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Values are the directory names in assets/maxima-doc. -->
-    <string-array name="manualLanguages">
-        <item>English</item>
-        <item>Deutsch</item>
-        <item>Español</item>
-        <item>日本語</item>
-        <item>Português</item>
-        <item>Português (Brasil)</item>
-        <item>Русский</item>
-    </string-array>
-    <string-array name="manualLanguageValues">
-        <item>en</item>
-        <item>de</item>
-        <item>es</item>
-        <item>ja</item>
-        <item>pt</item>
-        <item>pt_BR</item>
-        <item>ru</item>
-    </string-array>
-
     <string-array name="fontSize">
         <item>12</item>
         <item>14</item>
@@ -106,7 +86,6 @@
     <string name="pref_extra_keys">Extra key row</string>
     <string name="pref_extra_keys_summary">Brackets, operators, newline and cursor keys above the input field</string>
     <string name="pref_completion">Auto completion</string>
-    <string name="pref_manual_language">Manual language</string>
     <string name="pref_input_size">Input text size</string>
     <string name="pref_result_size">Result formula size</string>
 </resources>

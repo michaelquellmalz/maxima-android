@@ -21,7 +21,6 @@ package jp.yhonda;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -39,7 +38,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.preference.PreferenceManager;
 
 import java.io.IOException;
-import java.util.Arrays;
+import java.io.InputStream;
 
 /**
  * The Maxima manual (built for the bundled Maxima version). Tapping an
@@ -52,21 +51,32 @@ public class ManualActivity extends AppCompatActivity {
 
     private WebView webview;
 
-    /** URL of the manual in the chosen language, or null if not bundled. */
+    private static final String ASSET_URL = "file:///android_asset/";
+    private static final String INDEX_URL = ASSET_URL + DOC_ASSET + "/index.html";
+
+    /**
+     * URL of the page of the bundled manual read last (or its contents page),
+     * or null if this build has no manual.
+     */
     static String manualUrl(Context c) {
-        SharedPreferences p = PreferenceManager.getDefaultSharedPreferences(c);
-        String lang = p.getString("manLang", "en");
-        try {
-            String[] langs = c.getAssets().list(DOC_ASSET);
-            if (langs == null || langs.length == 0) return null;
-            if (!Arrays.asList(langs).contains(lang)) lang = "en";
-            if (!Arrays.asList(langs).contains(lang)) return null;
-        } catch (IOException e) {
-            return null;
+        if (!assetExists(c, DOC_ASSET + "/index.html")) return null;
+        String last = PreferenceManager.getDefaultSharedPreferences(c).getString(LAST_PAGE, null);
+        // the page may be gone after an update to a newer manual
+        if (last != null && last.startsWith(ASSET_URL)
+                && assetExists(c, last.substring(ASSET_URL.length()).replaceAll("#.*$", ""))) {
+            return last;
         }
-        String last = p.getString("manLastUrl:" + lang, null);
-        if (last != null) return last;
-        return "file:///android_asset/" + DOC_ASSET + "/" + lang + "/index.html";
+        return INDEX_URL;
+    }
+
+    private static final String LAST_PAGE = "manLastUrl";
+
+    private static boolean assetExists(Context c, String path) {
+        try (InputStream in = c.getAssets().open(path)) {
+            return true;
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -103,20 +113,18 @@ public class ManualActivity extends AppCompatActivity {
                                 + "pre.example,pre.example-preformatted{background:#f3f3f3;padding:4px}';"
                                 + "document.head.appendChild(st);"
                                 + "var s=document.createElement('script');"
-                                + "s.src='file:///android_asset/copyExample.js';"
+                                + "s.src='" + ASSET_URL + "copyExample.js';"
                                 + "document.head.appendChild(s);})()", null);
-                if (url.startsWith("file:///android_asset/" + DOC_ASSET + "/")) {
-                    String lang = PreferenceManager.getDefaultSharedPreferences(ManualActivity.this)
-                            .getString("manLang", "en");
+                if (url.startsWith(ASSET_URL + DOC_ASSET + "/")) {
                     PreferenceManager.getDefaultSharedPreferences(ManualActivity.this).edit()
-                            .putString("manLastUrl:" + lang, url).apply();
+                            .putString(LAST_PAGE, url).apply();
                 }
             }
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if (uri.toString().startsWith("file:///android_asset/")) return false;
+                if (uri.toString().startsWith(ASSET_URL)) return false;
                 try {
                     startActivity(new Intent(Intent.ACTION_VIEW, uri));
                 } catch (android.content.ActivityNotFoundException ignored) {
@@ -150,12 +158,7 @@ public class ManualActivity extends AppCompatActivity {
         if (id == android.R.id.home || id == R.id.gomaxima) {
             finish();
         } else if (id == R.id.man_contents) {
-            String lang = PreferenceManager.getDefaultSharedPreferences(this).getString("manLang", "en");
-            String url = manualUrl(this);
-            if (url != null) {
-                webview.loadUrl(url.replaceAll("/[^/]*$", "/index.html")
-                        .replaceAll("/" + DOC_ASSET + "/[^/]+/", "/" + DOC_ASSET + "/" + lang + "/"));
-            }
+            webview.loadUrl(INDEX_URL);
         } else if (id == R.id.man_bigger || id == R.id.man_smaller) {
             int zoom = webview.getSettings().getTextZoom() + (id == R.id.man_bigger ? 15 : -15);
             zoom = Math.max(50, Math.min(250, zoom));

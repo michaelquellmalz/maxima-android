@@ -100,6 +100,22 @@
       (declare (ignore stream))
       code)))
 
+;;; Share packages that cannot be loaded here: their functions (translated
+;;; from Fortran) are too large for ECL's bytecodes compiler, and the phone
+;;; has no C compiler. Say so instead of failing with an obscure error.
+(defvar *moa-unavailable-packages*
+  '("lapack" "cobyla" "fmin_cobyla" "bf_fmin_cobyla" "fftpack5"))
+(defvar *moa-maxima-load* (symbol-function '$load))
+(setf (symbol-function '$load)
+      (lambda (filename)
+        (let ((name (ignore-errors
+                     (string-downcase (pathname-name (pathname ($sconcat filename)))))))
+          (if (and name (member name *moa-unavailable-packages* :test #'string=))
+              (merror "load: the package ~A is not available in Maxima on Android:~%~
+                       it cannot be compiled on the phone."
+                      name)
+              (funcall *moa-maxima-load* filename)))))
+
 ;;; describe(cmd) / ? cmd use the info files, which are not installed
 (defmspec $describe (x)
   (declare (ignore x))

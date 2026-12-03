@@ -19,20 +19,20 @@ env:
 
 jobs:
   engine:
-    name: Engine (ECL + Maxima + gnuplot + manual)
+    name: Engine (ECL + Maxima + gnuplot)
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@v7
 
       # The engine takes a long time to build, so it is cached and only
-      # rebuilt when the engine scripts or the Maxima version change.
+      # rebuilt when its build scripts or the Maxima version change.
       - name: Restore engine from cache
         id: cache
         uses: actions/cache@v6
         with:
           path: engine-out
-          key: engine-${{ hashFiles('engine/**', 'gradle.properties') }}-v2
+          key: engine-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/patches/**', 'gradle.properties') }}-v3
 
       - name: Install build tools
         if: steps.cache.outputs.cache-hit != 'true'
@@ -49,11 +49,6 @@ jobs:
       - name: Build gnuplot for Android
         if: steps.cache.outputs.cache-hit != 'true'
         run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-gnuplot.sh
-
-      - name: Build the Maxima manual
-        if: steps.cache.outputs.cache-hit != 'true'
-        continue-on-error: true
-        run: bash engine/build-manual.sh
 
       # The GPL asks that the source of the bundled binaries is available
       # with them: keep the exact upstream tarballs next to the engine.
@@ -90,9 +85,42 @@ jobs:
           path: engine-out/sources
           retention-days: 30
 
+  # The HTML manual, built separately so that changes to it do not rebuild
+  # the engine. If it fails, the app is built without a bundled manual (the
+  # app then opens the online manual).
+  manual:
+    name: Maxima manual (HTML)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Restore manual from cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: engine-out/assets/maxima-doc
+          key: manual-${{ hashFiles('engine/build-manual.sh', 'engine/build-engine.sh', 'gradle.properties') }}-v1
+
+      - name: Build the manual
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ecl texinfo
+          bash engine/build-manual.sh
+
+      - name: Upload manual
+        uses: actions/upload-artifact@v7
+        with:
+          name: manual
+          path: engine-out
+          retention-days: 7
+
   app:
     name: App (APK)
-    needs: engine
+    needs: [engine, manual]
+    if: ${{ !cancelled() && needs.engine.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -102,6 +130,13 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: engine
+          path: engine-out
+
+      - name: Download manual
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: manual
           path: engine-out
 
       - name: Check engine
@@ -120,7 +155,19 @@ jobs:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
       - name: Build test APK
-        run: gradle assembleDebug -PversionCode=${{ github.run_number }} --stacktrace
+        # Maven Central sometimes refuses GitHub's runners with "429 Too Many
+        # Requests" while Gradle downloads its plugins; wait and try again then.
+        # (After one successful build the dependencies come from the cache.)
+        run: |
+          for attempt in 1 2 3; do
+            gradle assembleDebug -PversionCode=${{ github.run_number }} --stacktrace 2>&1 | tee gradle.log
+            status=${PIPESTATUS[0]}
+            [ "$status" -eq 0 ] && exit 0
+            grep -q "status code 429" gradle.log || exit "$status"
+            echo "::warning::Maven Central rate limit (429), attempt $attempt; retrying in 2 minutes"
+            sleep 120
+          done
+          exit 1
 
       - name: Rename APK
         run: |

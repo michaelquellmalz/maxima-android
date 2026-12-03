@@ -15,9 +15,9 @@ His original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
 |---|---|
 | Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | build scripts written; start-up file tested with a desktop build |
 | Plotting: gnuplot 6.0.6, HTML5 canvas output | build script written |
-| Maxima manual (en, de, es, ja, pt, pt_BR, ru), offline | built in CI |
+| Maxima manual (English, offline, formulas via the bundled MathJax) | built in CI |
 | App for Android 7–16 (minSdk 24, target API 36) | written, not yet tested on devices |
-| `lapack`, `cobyla` packages | do not load (too large for ECL's bytecode compiler) |
+| `lapack`, `cobyla`, `fftpack5` packages | do not load (too large for ECL's bytecode compiler); `load()` says so |
 | QEPCAD, 32-bit ARM, x86_64 | not yet |
 
 ## What changed compared with the original

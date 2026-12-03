@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 #
-# Build the HTML manual of the bundled Maxima version (English and the
-# translations Maxima ships) so that the app's manual matches its Maxima.
+# Build the English HTML manual of the bundled Maxima version, so that the
+# app's manual matches its Maxima. (The translations are not bundled: each
+# one would add about 2 MB to the APK, and they lag behind the English text.)
 #
-# Needs the host ECL built by build-engine.sh (step 1) and makeinfo
-# (texinfo >= 6.8).
+# Needs makeinfo (texinfo >= 6.8), perl and an ECL for the build machine:
+# the one build-engine.sh builds, or else any "ecl" on the PATH (the
+# manual's build scripts only use it for small helper programs). Downloads
+# the Maxima sources (checksum as in build-engine.sh) unless build-engine.sh
+# has already done so.
 #
 # Output (in $OUT, default ./engine-out):
-#   assets/maxima-doc/<lang>/index.html, maxima_*.html, figures/...
-#   (lang = en, de, es, ja, pt, pt_BR, ru)
+#   assets/maxima-doc/index.html, *.html, manual.css, figures/*.png|gif|jpg
+# The pages load MathJax from the app (assets/mathjax, set up by
+# assets/manual-mathjax.js) instead of from a CDN, so they work offline.
 #
-# Usage: ./engine/build-manual.sh   (after ./engine/build-engine.sh)
+# Usage: ./engine/build-manual.sh
 
 set -euo pipefail
 
@@ -19,56 +24,55 @@ DEFAULT_MAXIMA_VERSION=$(sed -n 's/^maximaVersion=//p' "$HERE/../gradle.properti
 MAXIMA_VERSION=${MAXIMA_VERSION:-${DEFAULT_MAXIMA_VERSION:-5.50.0}}
 WORK=${WORK:-$PWD/engine-build}
 OUT=${OUT:-$PWD/engine-out}
-LANGS=${LANGS:-"de es ja pt pt_BR ru"}
 
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
-MAX_SRC=$WORK/src/maxima-$MAXIMA_VERSION
-[ -d "$MAX_SRC" ] || die "Maxima sources not found in $MAX_SRC (run build-engine.sh first)"
-[ -x "$WORK/host-prefix/bin/ecl" ] || die "Host ECL not found (run build-engine.sh first)"
-export PATH=$WORK/host-prefix/bin:$PATH
+# the checksum is pinned in one place: build-engine.sh
+MAXIMA_SHA256=${MAXIMA_SHA256:-$(sed -n 's/^MAXIMA_SHA256=${MAXIMA_SHA256:-\([0-9a-f]*\)}$/\1/p' "$HERE/build-engine.sh")}
+
+[ -x "$WORK/host-prefix/bin/ecl" ] && export PATH=$WORK/host-prefix/bin:$PATH
+command -v ecl >/dev/null || die "ecl is required (run build-engine.sh, or install ecl)"
 command -v makeinfo >/dev/null || die "makeinfo (texinfo) is required"
+
+MAX_SRC=$WORK/src/maxima-$MAXIMA_VERSION
+if [ ! -d "$MAX_SRC" ]; then
+  [ -n "$MAXIMA_SHA256" ] || die "Maxima checksum not found in build-engine.sh"
+  mkdir -p "$WORK/src"; cd "$WORK/src"
+  tarball=maxima-$MAXIMA_VERSION.tar.gz
+  if [ ! -f "$tarball" ]; then
+    curl -fL --retry 5 --retry-delay 5 -o "$tarball.part" \
+      "https://downloads.sourceforge.net/sourceforge/maxima/Maxima-source/$MAXIMA_VERSION-source/$tarball"
+    mv "$tarball.part" "$tarball"
+  fi
+  echo "$MAXIMA_SHA256  $tarball" | sha256sum -c - || die "Checksum mismatch for $tarball"
+  tar xf "$tarball"
+fi
 
 DOC=$WORK/doc-maxima
 rm -rf "$DOC"; cp -a "$MAX_SRC" "$DOC"; cd "$DOC"
-lang_opts=""
-for l in $LANGS; do lang_opts="$lang_opts --enable-lang-$l"; done
-# shellcheck disable=SC2086
-./configure --enable-ecl $lang_opts >/dev/null
+./configure --enable-ecl >/dev/null
 
-# The release tarball contains a stale index.html for some languages, which
-# would make "make index.html" think the manual is already built.
-rm -f doc/info/index.html doc/info/*/index.html
+# The release tarball may contain a stale index.html, which would make
+# "make index.html" think the manual is already built.
+rm -f doc/info/index.html
 
 DEST=$OUT/assets/maxima-doc
 rm -rf "$DEST"; mkdir -p "$DEST"
 
-copy_html() { # builddir destdir
-  local from=$1 to=$2
-  mkdir -p "$to"
-  cp "$from"/*.html "$to"/
-  rm -f "$to/maxima_singlepage.html"   # same content as the split pages
-  [ -f "$from/manual.css" ] && cp "$from/manual.css" "$to"/
-  if [ -d "$from/figures" ]; then
-    mkdir -p "$to/figures"
-    # the manual only uses the .png/.gif/.jpg figures
-    find "$from/figures" -maxdepth 1 \( -name '*.png' -o -name '*.gif' -o -name '*.jpg' \) \
-      -exec cp {} "$to/figures/" \;
-  fi
-}
-
 echo "=== English manual"
 make -C doc/info index.html
-copy_html doc/info "$DEST/en"
-for l in $LANGS; do
-  echo "=== Manual ($l)"
-  if make -C "doc/info/$l" index.html; then
-    copy_html "doc/info/$l" "$DEST/$l"
-    # translated pages refer to the shared figures and stylesheet one level up
-    [ -d "$DEST/$l/figures" ] || cp -a "$DEST/en/figures" "$DEST/$l/" 2>/dev/null || true
-  else
-    echo "WARNING: could not build the $l manual; skipping it"
-  fi
-done
-du -sh "$DEST"/*
+cp doc/info/*.html "$DEST"/
+rm -f "$DEST/maxima_singlepage.html"   # same content as the split pages
+[ -f doc/info/manual.css ] && cp doc/info/manual.css "$DEST"/
+mkdir -p "$DEST/figures"
+# the HTML pages only use the .png/.gif/.jpg figures (not .pdf, .eps, .mac)
+find doc/info/figures -maxdepth 1 \( -name '*.png' -o -name '*.gif' -o -name '*.jpg' \)   -exec cp {} "$DEST/figures/" \;
+
+# MathJax from the app instead of the CDN
+perl -0pi -e 's{<script[^>]*id="MathJax-script"[^>]*src="https://cdn\.jsdelivr\.net/npm/mathjax[^"]*"[^>]*>\s*</script>}{<script src="../manual-mathjax.js"></script><script id="MathJax-script" async src="../mathjax/tex-svg.js"></script>}g' "$DEST"/*.html
+if grep -l 'src="https://cdn\.jsdelivr\.net' "$DEST"/*.html; then
+  echo "WARNING: some pages above still load MathJax from the CDN"
+fi
+
+du -sh "$DEST"
 echo "Manual build finished"

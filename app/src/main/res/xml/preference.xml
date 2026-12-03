@@ -14,14 +14,6 @@
         android:title="@string/pref_completion"
         app:iconSpaceReserved="false" />
     <ListPreference
-        android:defaultValue="en"
-        android:entries="@array/manualLanguages"
-        android:entryValues="@array/manualLanguageValues"
-        android:key="manLang"
-        android:title="@string/pref_manual_language"
-        app:iconSpaceReserved="false"
-        app:useSimpleSummaryProvider="true" />
-    <ListPreference
         android:defaultValue="18"
         android:entries="@array/fontSize"
         android:entryValues="@array/fontSize"
