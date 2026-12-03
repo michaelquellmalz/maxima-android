@@ -40,19 +40,25 @@ import androidx.preference.PreferenceManager;
  */
 final class ExtraKeys {
 
-    /** Label and text inserted. "|" in the text marks the cursor position. */
-    private static final String[][] MAIN = {
-            {"(", "("}, {")", ")"}, {"+", "+"}, {"−", "-"}, {"*", "*"}, {"/", "/"}, {"=", "="},
-    };
-    private static final String[][] MORE = {
-            {"[", "["}, {"]", "]"}, {"^", "^"}, {":", ":"}, {";", ";"}, {",", ","},
-            {"↵", "\n"},
-            {"$", "$"}, {"'", "'"}, {"\"", "\""}, {"%", "%"}, {"_", "_"},
-            {"!", "!"}, {"<", "<"}, {">", ">"}, {"#", "#"},
+    /**
+     * Label and text inserted ("|" in the text marks the cursor position),
+     * most important first. The first FIRST_ROW keys are always in the first
+     * row; on wider screens further keys move up into it while they fit.
+     */
+    private static final String[][] KEYS = {
+            {"(", "("}, {")", ")"}, {"+", "+"}, {"−", "-"}, {"*", "*"}, {"/", "/"},
+            {"^", "^"}, {"=", "="},
+            {"[", "["}, {"]", "]"}, {":", ":"}, {";", ";"}, {",", ","}, {"↵", "\n"},
+            {"$", "$"}, {"'", "'"}, {"\"", "\""}, {"%", "%"},
+            {"π", "%pi"}, {"e", "%e"}, {"i", "%i"}, {"√", "sqrt(|)"}, {"∞", "inf"},
+            {"_", "_"}, {"!", "!"}, {"<", "<"}, {">", ">"}, {"#", "#"},
             {"{", "{"}, {"}", "}"},
-            {"π", "%pi"}, {"e", "%e"}, {"i", "%i"}, {"∞", "inf"},
-            {"√", "sqrt(|)"},
     };
+    private static final int FIRST_ROW = 8;
+    /** Width a first-row key should have before another one is moved up. */
+    private static final int MIN_KEY_DP = 44;
+    /** The "more" key and the four cursor keys. */
+    private static final int FIXED_KEYS = 5;
     private static final String PREF_MORE = "extra_keys_more";
 
     interface History {
@@ -72,26 +78,33 @@ final class ExtraKeys {
     }
 
     /**
-     * mainRow: keys share its width equally; moreRow: the second row's keys;
-     * moreContainer: what is shown or hidden for the second row.
+     * Builds (or rebuilds, e.g. after rotation) the keys for a key area
+     * widthDp wide. mainRow: keys share its width equally; moreRow: the
+     * second row's keys; moreContainer: what is shown or hidden for it.
      */
-    void build(LinearLayout mainRow, LinearLayout moreRow, final View moreContainer) {
+    void build(LinearLayout mainRow, LinearLayout moreRow, final View moreContainer, int widthDp) {
         Context c = mainRow.getContext();
         final SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(c);
+        int first = Math.max(FIRST_ROW, Math.min(KEYS.length, widthDp / MIN_KEY_DP - FIXED_KEYS));
+        if (first >= KEYS.length - 1) first = KEYS.length; // the "more" key's place is enough
         mainRow.removeAllViews();
-        for (String[] k : MAIN) {
-            final String insert = k[1];
-            mainRow.addView(equalWidth(makeKey(c, k[0], v -> insert(insert))));
+        for (int i = 0; i < first; i++) {
+            final String insert = KEYS[i][1];
+            mainRow.addView(equalWidth(symbolKey(c, KEYS[i][0], insert)));
         }
-        final TextView toggle = makeKey(c, "", null, null, 0);
-        toggle.setOnClickListener(v -> {
-            v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
-            boolean open = moreContainer.getVisibility() != View.VISIBLE;
-            prefs.edit().putBoolean(PREF_MORE, open).apply();
-            showMore(toggle, moreContainer, open);
-        });
-        showMore(toggle, moreContainer, prefs.getBoolean(PREF_MORE, false));
-        mainRow.addView(equalWidth(toggle));
+        if (first < KEYS.length) {
+            final TextView toggle = makeKey(c, "", null, null, 0);
+            toggle.setOnClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                boolean open = moreContainer.getVisibility() != View.VISIBLE;
+                prefs.edit().putBoolean(PREF_MORE, open).apply();
+                showMore(toggle, moreContainer, open);
+            });
+            showMore(toggle, moreContainer, prefs.getBoolean(PREF_MORE, false));
+            mainRow.addView(equalWidth(toggle));
+        } else {
+            moreContainer.setVisibility(View.GONE); // everything is in the first row
+        }
         mainRow.addView(equalWidth(makeKey(c, "←", v -> moveCursor(-1),
                 v -> { edit.setSelection(0); return true; }, R.string.key_left)));
         mainRow.addView(equalWidth(makeKey(c, "↑", v -> showHistory(true), null, R.string.key_up)));
@@ -100,14 +113,15 @@ final class ExtraKeys {
                 v -> { edit.setSelection(edit.length()); return true; }, R.string.key_right)));
 
         moreRow.removeAllViews();
-        for (String[] k : MORE) {
-            final String insert = k[1];
-            TextView key = makeKey(c, k[0], v -> insert(insert));
-            if ("\n".equals(insert)) {
-                key.setContentDescription(c.getString(R.string.key_newline));
-            }
-            moreRow.addView(key);
+        for (int i = first; i < KEYS.length; i++) {
+            moreRow.addView(symbolKey(c, KEYS[i][0], KEYS[i][1]));
         }
+    }
+
+    private TextView symbolKey(Context c, String label, final String insert) {
+        TextView key = makeKey(c, label, v -> insert(insert));
+        if ("\n".equals(insert)) key.setContentDescription(c.getString(R.string.key_newline));
+        return key;
     }
 
     private static void showMore(TextView toggle, View moreContainer, boolean open) {

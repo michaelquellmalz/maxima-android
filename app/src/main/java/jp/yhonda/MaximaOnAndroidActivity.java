@@ -96,6 +96,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     // manual pane (wide screens); its WebView is created when first opened
     private ManualView paneManual;
+    private ExtraKeys extraKeys;
     private boolean showImeOnFocus;
 
     // manual examples ("Next example")
@@ -336,8 +337,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         stopB = findViewById(R.id.stopB);
         stopB.setOnClickListener(v -> interruptMaxima());
 
-        new ExtraKeys(editText, history).build(findViewById(R.id.mainKeys),
-                findViewById(R.id.moreKeys), findViewById(R.id.moreKeysRow));
+        extraKeys = new ExtraKeys(editText, history);
+        buildKeys();
     }
 
     private void setInput(String text) {
@@ -384,6 +385,9 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             ImageButton help = v.findViewById(R.id.completionHelp);
             boolean has = name != null && ManualView.hasHelp(MaximaOnAndroidActivity.this, name);
             help.setVisibility(has ? View.VISIBLE : View.INVISIBLE);
+            // ImageButton makes itself focusable (whatever the layout says);
+            // a focusable child stops the list from taking taps on the row.
+            help.setFocusable(false);
             help.setOnClickListener(b -> {
                 editText.dismissDropDown();
                 showHelp(name);
@@ -862,6 +866,14 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         return c.screenWidthDp >= 840 && c.screenHeightDp >= 480;
     }
 
+    /** (Re)builds the extra keys for the width of the worksheet column. */
+    private void buildKeys() {
+        int width = getResources().getConfiguration().screenWidthDp;
+        if (isPaneOpen()) width /= 2;
+        extraKeys.build(findViewById(R.id.mainKeys), findViewById(R.id.moreKeys),
+                findViewById(R.id.moreKeysRow), width);
+    }
+
     private boolean isPaneOpen() {
         return findViewById(R.id.manualPane).getVisibility() == View.VISIBLE;
     }
@@ -890,6 +902,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             }
             findViewById(R.id.manualPane).setVisibility(View.VISIBLE);
             findViewById(R.id.manualDivider).setVisibility(View.VISIBLE);
+            buildKeys();
             if (url != null) {
                 paneManual.load(url);
             } else {
@@ -908,6 +921,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private void closeManualPane() {
         findViewById(R.id.manualPane).setVisibility(View.GONE);
         findViewById(R.id.manualDivider).setVisibility(View.GONE);
+        buildKeys();
         focusInput();
     }
 
@@ -932,6 +946,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         if (isPaneOpen() && !isWide()) closeManualPane();
         updateTitle();
         invalidateOptionsMenu(); // labels under the app bar icons
+        buildKeys();             // more keys fit in the first row when wide
     }
 
     @Override
