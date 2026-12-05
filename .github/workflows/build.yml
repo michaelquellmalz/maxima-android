@@ -27,12 +27,19 @@ jobs:
 
       # The engine takes a long time to build, so it is cached and only
       # rebuilt when its build scripts or the Maxima version change.
+      - name: Maxima version
+        # The engine and the manual depend on this line of gradle.properties
+        # only (not on appId or the app's version), so it alone is in the
+        # cache keys.
+        id: maxima
+        run: echo "version=$(sed -n 's/^maximaVersion=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
+
       - name: Restore engine from cache
         id: cache
         uses: actions/cache@v6
         with:
           path: engine-out
-          key: engine-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/patches/**', 'gradle.properties') }}-v3
+          key: engine-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/patches/**') }}-maxima${{ steps.maxima.outputs.version }}-v3
 
       - name: Install build tools
         if: steps.cache.outputs.cache-hit != 'true'
@@ -96,12 +103,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Maxima version
+        # (see the engine job)
+        id: maxima
+        run: echo "version=$(sed -n 's/^maximaVersion=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
+
       - name: Restore manual from cache
         id: cache
         uses: actions/cache@v6
         with:
           path: engine-out/assets/maxima-doc
-          key: manual-${{ hashFiles('engine/build-manual.sh', 'engine/manual-index.pl', 'engine/manual-signatures.pl', 'engine/build-engine.sh', 'gradle.properties') }}-v1
+          key: manual-${{ hashFiles('engine/build-manual.sh', 'engine/manual-index.pl', 'engine/manual-signatures.pl', 'engine/build-engine.sh') }}-maxima${{ steps.maxima.outputs.version }}-v1
 
       - name: Build the manual
         if: steps.cache.outputs.cache-hit != 'true'

@@ -110,7 +110,7 @@ Everything builds on GitHub Actions (`.github/workflows/build.yml`):
 
 1. **engine** job: builds ECL, Maxima, gnuplot and the HTML manual for
    Android with the NDK. It is slow (an hour or more) but cached until
-   something in `engine/` or `gradle.properties` changes.
+   something in `engine/` or `maximaVersion` in `gradle.properties` changes.
 2. **app** job: builds the test APK with Gradle.
 
 The test APK appears under **Actions → (a run) → Artifacts →
@@ -136,8 +136,10 @@ private key that is never committed.
 
 ## Before a public release (F-Droid, Google Play)
 
-* Choose the final application ID (`appId` in `gradle.properties`) and
-  name. `jp.yhonda` belongs to the original Play listing.
+* The application ID is `io.github.michaelquellmalz.maxima` (`appId` in
+  `gradle.properties`); it must not change after the first release.
+  (`jp.yhonda` belongs to the original Play listing.) The launcher name
+  can still be changed.
 * Release signing key, privacy policy (the app collects nothing), store
   listing and screenshots.
 * F-Droid builds everything from source. MathJax is bundled as prebuilt
