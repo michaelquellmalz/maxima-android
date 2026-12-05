@@ -52,8 +52,16 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
   <li>Typing <code>(</code>, <code>[</code>, <code>{</code> or
     <code>"</code> also adds the closing one (can be turned off in the
     settings).</li>
+  <li>The <b>Σ</b> button (Templates) inserts ready-made commands for plots,
+    calculus, equations and algebra, e.g.
+    <code>plot2d(expr, [x, -5, 5])</code>. The shaded parts are to be
+    replaced: tap one to select it. Text selected in the input before
+    becomes the <code>expr</code>.</li>
   <li>Tap an earlier input to edit it again. Tap a result to copy it as Maxima
-    input, as LaTeX or as an image, or to share or save it.</li>
+    input, as LaTeX or as an image, or to share or save it. <b>Simplify</b>
+    applies <code>ratsimp</code>, <code>factor</code>,
+    <code>trigsimp</code>, <code>float</code>, … to it, and <b>Plot</b>
+    draws it with its variable from -5 to 5.</li>
   <li>Plots (<code>plot2d</code>, <code>plot3d</code>, <code>draw2d</code>,
     <code>draw3d</code>, …) appear in the worksheet. Tap a plot to zoom it
     and to share, copy or save it as an image. 3D plots are pictures and

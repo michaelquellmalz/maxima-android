@@ -383,9 +383,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     }
 
     private void openExternal(Uri uri) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (android.content.ActivityNotFoundException e) {
+        if (!Platform.openLink(this, uri)) {
             Toast.makeText(this, uri.toString(), Toast.LENGTH_LONG).show();
         }
     }
@@ -553,19 +551,28 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private void submit() {
         String cmd = editText.getText().toString();
         if (cmd.trim().isEmpty()) return;
+        if (!send(cmd)) return;
+        editText.setText("");
+        // ready for the next command (some keyboards close after "send")
+        focusInput();
+    }
+
+    /**
+     * Sends a command to Maxima as if it had been typed (history, worksheet,
+     * .wxm export), leaving the input field as it is.
+     */
+    private boolean send(String cmd) {
         if (session == null || !session.isRunning()) {
             Toast.makeText(this, R.string.toast_not_running, Toast.LENGTH_SHORT).show();
-            return;
+            return false;
         }
         history.add(cmd);
         cmd = addTerminator(cmd);
         sessionInputs.add(cmd);
         js("moa.input", cmd);
         session.send(cmd);
-        editText.setText("");
-        // ready for the next command (some keyboards close after "send")
-        focusInput();
         updateBusy();
+        return true;
     }
 
     /** Adds ";" unless the input already ends with ";" or "$" ("$" for a plot). */
@@ -618,6 +625,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         if (session != null) session.stop(); // never two Maxima processes
         started = false;
         startupText.setLength(0);
+        js("moa.newSession"); // labels of earlier results (%o3) are void now
         session = new MaximaSession(this, this);
         try {
             session.start();
@@ -765,6 +773,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         webview.evaluateJavascript("moa.resultData(" + index + ")", json -> {
             final String tex;
             final String text;
+            final String ref;
             try {
                 // evaluateJavascript returns a JSON-encoded string
                 Object v = new org.json.JSONTokener(json).nextValue();
@@ -774,45 +783,133 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 JSONObject o = (JSONObject) data;
                 tex = o.optString("tex");
                 text = o.optString("text");
+                // Commands refer to the result by its label (%o3), unless
+                // Maxima was restarted since: then by its text.
+                String label = o.optString("label");
+                ref = !label.isEmpty() && o.optBoolean("current") ? label : text;
             } catch (JSONException e) {
                 return;
             }
+            if (text.isEmpty()) return;
             js("moa.select", index);
-            String[] items = {
-                    getString(R.string.result_insert),
-                    getString(R.string.result_copy_text),
-                    getString(R.string.result_copy_latex),
-                    getString(R.string.result_copy_image),
-                    getString(R.string.result_share_image),
-                    getString(R.string.result_save_image),
-            };
-            new AlertDialog.Builder(this)
-                    .setTitle(text.length() > 80 ? text.substring(0, 77) + "…" : text)
-                    .setItems(items, (d, which) -> {
-                        switch (which) {
-                            case 0:
-                                insertAtCursor(text);
-                                break;
-                            case 1:
-                                ImageExport.copyText(this, "Maxima", text);
-                                break;
-                            case 2:
-                                ImageExport.copyText(this, "LaTeX", tex);
-                                break;
-                            case 3:
-                                requestPng(index, "copy");
-                                break;
-                            case 4:
-                                requestPng(index, "share");
-                                break;
-                            default:
-                                requestPng(index, "save");
-                                break;
-                        }
+            final String title = text.length() > 80 ? text.substring(0, 77) + "…" : text;
+            final boolean[] submenu = {false};
+            new MenuList()
+                    .submenu(getString(R.string.result_simplify), () -> {
+                        submenu[0] = true;
+                        showSimplifyMenu(index, title, ref);
                     })
-                    .setOnDismissListener(d -> js("moa.select", -1))
-                    .show();
+                    .submenu(getString(R.string.result_plot), () -> {
+                        submenu[0] = true;
+                        showPlotMenu(index, title, ref, text);
+                    })
+                    .divider()
+                    .item(getString(R.string.result_insert), null, () -> insertAtCursor(text))
+                    .item(getString(R.string.result_copy_text), null,
+                            () -> ImageExport.copyText(this, "Maxima", text))
+                    .item(getString(R.string.result_copy_latex), null,
+                            () -> ImageExport.copyText(this, "LaTeX", tex))
+                    .item(getString(R.string.result_copy_image), null, () -> requestPng(index, "copy"))
+                    .item(getString(R.string.result_share_image), null, () -> requestPng(index, "share"))
+                    .item(getString(R.string.result_save_image), null, () -> requestPng(index, "save"))
+                    .show(this, title, d -> {
+                        if (!submenu[0]) js("moa.select", -1);
+                    });
         });
+    }
+
+    /** Simplifications of a result (ratsimp, factor, …), run at once. */
+    private void showSimplifyMenu(int index, String title, String ref) {
+        MenuList m = new MenuList();
+        for (Object[] s : MathTemplates.SIMPLIFY) {
+            String fn = (String) s[1];
+            m.item(getString((Integer) s[0]), fn, () -> send(fn + "(" + ref + ")"));
+        }
+        js("moa.select", index);
+        m.show(this, title, d -> js("moa.select", -1));
+    }
+
+    /**
+     * Plots of a result over -5…5. With one variable (two for 3D) the plot
+     * is made at once; otherwise the command goes into the input, where the
+     * variables can be chosen. Of an equation a = b, b is plotted.
+     */
+    private void showPlotMenu(int index, String title, String ref, String text) {
+        String expr = ref, plotted = text;
+        boolean list = text.startsWith("[") && text.endsWith("]");
+        int rhs = MathTemplates.equationRight(text);
+        if (rhs >= 0) {
+            expr = "rhs(" + ref + ")";
+            plotted = text.substring(rhs);
+        } else if (list) {
+            // e.g. solve's [y = x + 1, y = 2 - x]: plot the right-hand sides
+            StringBuilder sides = new StringBuilder();
+            boolean equations = true;
+            for (String e : FunctionTemplates.arguments("(" + text.substring(1, text.length() - 1) + ")")) {
+                int r = MathTemplates.equationRight(e);
+                if (r < 0) equations = false;
+                else sides.append(e.substring(r)).append(' ');
+            }
+            if (equations && sides.length() > 0) {
+                expr = "map(rhs, " + ref + ")";
+                plotted = sides.toString();
+            }
+        }
+        final String what = expr;
+        final List<String> vars = MathTemplates.variables(plotted);
+        js("moa.select", index);
+        new MenuList()
+                .item(getString(R.string.result_plot2d), "plot2d", () -> {
+                    String x = vars.isEmpty() ? "x" : vars.get(0);
+                    String cmd = "plot2d(" + what + ", [‹" + x + "›, ‹-5›, ‹5›])";
+                    if (vars.size() <= 1) send(unmark(cmd)); else editCommand(cmd);
+                })
+                .item(getString(R.string.result_plot3d), "plot3d", () -> {
+                    String x = vars.isEmpty() ? "x" : vars.get(0);
+                    String y = vars.size() > 1 ? vars.get(1) : x.equals("y") ? "x" : "y";
+                    String cmd = "plot3d(" + what + ", [‹" + x + "›, ‹-5›, ‹5›], [‹" + y + "›, ‹-5›, ‹5›])";
+                    // (a list of three would be a parametric surface for plot3d)
+                    if (vars.size() <= 2 && !list) send(unmark(cmd)); else editCommand(cmd);
+                })
+                .show(this, title, d -> js("moa.select", -1));
+    }
+
+    private static String unmark(String template) {
+        return template.replace("‹", "").replace("›", "");
+    }
+
+    /**
+     * Puts a command into the input for changes before sending. What was
+     * typed there goes into the history (↑ brings it back).
+     */
+    private void editCommand(String template) {
+        String old = editText.getText().toString();
+        if (!old.trim().isEmpty()) history.add(old);
+        bracketCloser.quietly(() -> FunctionTemplates.insertMarked(
+                editText, 0, editText.length(), template, null));
+        focusInput();
+        Toast.makeText(this, R.string.result_plot_edit, Toast.LENGTH_LONG).show();
+    }
+
+    /** The app bar's Σ button: templates for plots, calculus, equations. */
+    private void showTemplates() {
+        MenuList m = new MenuList();
+        for (MathTemplates.Section s : MathTemplates.TEMPLATES) {
+            m.header(getString(s.title));
+            for (MathTemplates.Entry e : s.entries) {
+                m.item(getString(e.title), e.hint(), () -> insertMathTemplate(e.template));
+            }
+        }
+        m.show(this, null, null);
+    }
+
+    /** Inserts a template at the cursor; selected text becomes its "expr". */
+    private void insertMathTemplate(String template) {
+        int a = editText.getSelectionStart(), b = editText.getSelectionEnd();
+        int start = Math.max(0, Math.min(a, b)), end = Math.max(0, Math.max(a, b));
+        String fill = editText.getText().subSequence(start, end).toString();
+        bracketCloser.quietly(() -> FunctionTemplates.insertMarked(editText, start, end, template, fill));
+        focusInput();
     }
 
     private void insertAtCursor(String text) {
@@ -895,7 +992,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                     .show();
             return;
         }
-        if (name == null || !name.matches("[A-Za-z0-9._-]+")) name = "script.mac";
+        // a plain name in maxima-user/ (no "..", no hidden files)
+        if (name == null || !name.matches("[A-Za-z0-9_-][A-Za-z0-9._-]*")) name = "script.mac";
         File dir = new File(getFilesDir(), "maxima-user");
         dir.mkdirs();
         File target = new File(dir, name);
@@ -1022,7 +1120,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         getMenuInflater().inflate(R.menu.menu, menu);
         // Manual and Settings: icon with a small label underneath
         boolean labels = getResources().getConfiguration().screenWidthDp >= 340;
-        for (int id : new int[]{R.id.man, R.id.preference}) {
+        for (int id : new int[]{R.id.templates, R.id.man, R.id.preference}) {
             final MenuItem item = menu.findItem(id);
             View v = item.getActionView();
             if (v == null) continue;
@@ -1060,6 +1158,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             startActivity(intent);
         } else if (id == R.id.preference) {
             startActivity(new Intent(this, MoAPreferenceActivity.class));
+        } else if (id == R.id.templates) {
+            showTemplates();
         } else if (id == R.id.graph) {
             showPlot(plots.size() - 1);
         } else if (id == R.id.quit) {

@@ -20,7 +20,8 @@
 (function () {
   'use strict';
 
-  var results = [];          // {tex, text, label, el}
+  var results = [];          // {tex, text, label, session, el}
+  var sessionNo = 0;         // labels such as %o3 belong to one Maxima session
   var pending = [];          // results waiting for MathJax
   var mathIsReady = false;
   var typesetChain = Promise.resolve();
@@ -245,7 +246,7 @@
         var b = bridge();
         if (b) b.resultTapped(index);
       });
-      var r = { tex: tex, text: text, label: label, el: div };
+      var r = { tex: tex, text: text, label: label, session: sessionNo, el: div };
       results.push(r);
       var long = tex.length > LONG_TEX;
       if (long) showLong(r, math, fallback);
@@ -329,7 +330,16 @@
     /** JSON with the TeX and the input form of result number i. */
     resultData: function (i) {
       var r = results[i];
-      return JSON.stringify(r ? { tex: r.tex, text: r.text, label: r.label } : null);
+      return JSON.stringify(r ? {
+        tex: r.tex, text: r.text, label: r.label,
+        // whether its label (%o3) still means this result in Maxima
+        current: r.session === sessionNo
+      } : null);
+    },
+
+    /** Maxima was (re)started: the labels of earlier results mean nothing now. */
+    newSession: function () {
+      sessionNo++;
     },
 
     select: function (i) {

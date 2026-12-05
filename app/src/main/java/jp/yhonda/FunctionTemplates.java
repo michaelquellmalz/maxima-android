@@ -167,6 +167,59 @@ final class FunctionTemplates {
         }
     }
 
+    /**
+     * Puts a template such as "plot2d(‹expr›, [‹x›, ‹-5›, ‹5›])" in place of
+     * start..end of the input: the parts in ‹ › become placeholders (shaded,
+     * selected when tapped), and the first one is selected. Text that was
+     * selected in the input (fill, may be empty) takes the place of the
+     * "expr" placeholder (or else of the first), as in wxMaxima's dialogs.
+     */
+    static void insertMarked(EditText edit, int start, int end, String template, String fill) {
+        StringBuilder sb = new StringBuilder();
+        List<int[]> marks = new ArrayList<>();
+        int open = -1;
+        for (int i = 0; i < template.length(); i++) {
+            char c = template.charAt(i);
+            if (c == '‹') {
+                open = sb.length();
+            } else if (c == '›' && open >= 0) {
+                marks.add(new int[]{open, sb.length()});
+                open = -1;
+            } else {
+                sb.append(c);
+            }
+        }
+        if (fill != null && !fill.isEmpty() && !marks.isEmpty()) {
+            int target = 0;
+            for (int i = 0; i < marks.size(); i++) {
+                if (sb.substring(marks.get(i)[0], marks.get(i)[1]).startsWith("expr")) {
+                    target = i;
+                    break;
+                }
+            }
+            int[] m = marks.remove(target);
+            sb.replace(m[0], m[1], fill);
+            int shift = fill.length() - (m[1] - m[0]);
+            for (int[] o : marks) {
+                if (o[0] >= m[1]) {
+                    o[0] += shift;
+                    o[1] += shift;
+                }
+            }
+        }
+        Editable text = edit.getText();
+        text.replace(start, end, sb);
+        watch(edit);
+        for (int[] m : marks) {
+            text.setSpan(new Placeholder(), start + m[0], start + m[1], Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (marks.isEmpty()) {
+            edit.setSelection(start + sb.length());
+        } else {
+            edit.setSelection(start + marks.get(0)[0], start + marks.get(0)[1]);
+        }
+    }
+
     /** An argument name not yet replaced; shaded. */
     static final class Placeholder extends BackgroundColorSpan {
         Placeholder() {

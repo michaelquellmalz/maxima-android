@@ -16,8 +16,9 @@ Current maintainer: **Michael Quellmalz**.
   symbolic and numeric computation. No internet connection, no
   permissions, no data collected.
 * **Typeset results.** Formulas are shown as in a textbook (MathJax), long
-  ones broken across lines. Tap a result to copy it as Maxima input, as
-  LaTeX or as an image, or to share or save it.
+  ones broken across lines. Tap a result to simplify it (`ratsimp`,
+  `factor`, `trigsimp`, `float`, …) or plot it, to copy it as Maxima
+  input, as LaTeX or as an image, or to share or save it.
 * **Plots in the worksheet.** `plot2d`, `plot3d`, `draw2d`, `draw3d` (and
   wxMaxima's `wxplot2d`, `wxdraw2d`, …) appear right below the command.
   Tap a plot to zoom it, or to share, copy or save it as an image.
@@ -25,6 +26,8 @@ Current maintainer: **Michael Quellmalz**.
   cursor keys and the command history; function suggestions with their
   arguments; wxMaxima-style templates (picking `integrate` gives
   `integrate(expr, x)`); brackets closed automatically.
+* **Templates** (Σ button) for plots, calculus, equations and algebra,
+  inspired by wxMaxima's dialogs: plots start with `x` from -5 to 5.
 * **The complete reference manual, offline.** With formulas and examples:
   tap an example to run it. Search by function name or text; `? name`, or
   the help button next to a suggestion, opens a function's entry. On
@@ -117,16 +120,21 @@ The test APK appears under **Actions → (a run) → Artifacts →
 maxima-android-test-apk**. Pushing a tag `v*` also creates a GitHub
 pre-release with the APK and the corresponding source code.
 
-To build locally you need Linux (or WSL) with the Android NDK, a C compiler,
-`make`, `texinfo`, `zip` and `libtool`, then:
+To build locally you need Linux (or WSL) with the Android NDK and the
+packages listed in `engine/build-all.sh` (a C compiler, `make`, `texinfo`,
+`libtool`, `zip`, …), then:
 
 ```sh
 export ANDROID_NDK_HOME=/path/to/ndk
-./engine/build-engine.sh     # ECL + Maxima        -> engine-out/
-./engine/build-gnuplot.sh    # gnuplot             -> engine-out/
-./engine/build-manual.sh     # manual (optional)   -> engine-out/assets/maxima-doc
+bash engine/build-all.sh     # ECL, Maxima, gnuplot, manual -> engine-out/
 gradle assembleDebug         # Gradle 9.9, JDK 17, Android SDK 37
 ```
+
+`build-all.sh` runs `build-engine.sh`, `build-gnuplot.sh` and
+`build-manual.sh`, which can also be run one by one.
+
+Test builds from CI are numbered by their run (`4.0.0-test.57`); releases
+have fixed version numbers. See [RELEASING.md](RELEASING.md).
 
 ## Signing
 
@@ -140,8 +148,8 @@ private key that is never committed.
   `gradle.properties`); it must not change after the first release.
   (`jp.yhonda` belongs to the original Play listing.) The launcher name
   can still be changed.
-* Release signing key, privacy policy (the app collects nothing), store
-  listing and screenshots.
+* Release signing key, privacy policy (the app collects nothing) and
+  screenshots. The store texts for F-Droid are in `fastlane/metadata/`.
 * F-Droid builds everything from source. MathJax is bundled as prebuilt
   JavaScript from its npm release, which F-Droid may ask to be rebuilt or
   documented. The Gradle wrapper JAR is not committed.
