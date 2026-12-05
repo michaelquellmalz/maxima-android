@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in the app does not work (crash, display, input, plots, manual).
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! A wrong mathematical result is usually Maxima's own:
+        please check it with Maxima on a computer first.
+        Security problems: please use **Security → Report a vulnerability** instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Typed plot2d(sin(x), [x, 0, 10])
+        2. Tapped send
+        3. Expected a plot, got "…"
+    validations:
+      required: true
+  - type: textarea
+    id: input
+    attributes:
+      label: Maxima input
+      description: The commands that show the problem, if any.
+      render: maxima
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: e.g. Pixel 8, Android 16 / Samsung Galaxy Tab S9, Android 15
+    validations:
+      required: true
+  - type: textarea
+    id: debug
+    attributes:
+      label: Debug info
+      description: In the app, open the menu → **Copy debug info**, and paste it here.
+      render: text
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots
+      description: Optional. Drag images here.

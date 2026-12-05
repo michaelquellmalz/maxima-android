@@ -3,9 +3,11 @@ plugins {
 }
 
 def maximaVersion = providers.gradleProperty('maximaVersion').get()
-// CI passes -PversionCode=<run number> so every test build can be installed
-// over the previous one and the app notices that it was updated.
-def appVersionCode = providers.gradleProperty('versionCode').getOrElse('100').toInteger()
+// Test builds from CI: -PtestBuild=<run number>. They get the run number as
+// versionCode (so each one installs over the previous test build) and
+// "<versionName>-test.<run number>" as versionName. Without it (F-Droid,
+// release and local builds) the release numbers below are used.
+def testBuild = providers.gradleProperty('testBuild').orNull
 
 android {
     namespace = 'jp.yhonda'
@@ -15,8 +17,15 @@ android {
         applicationId = providers.gradleProperty('appId').get()
         minSdk = 24
         targetSdk = 36
-        versionCode = appVersionCode
-        versionName = "4.0.0-dev"
+        // The release this source is (or becomes). For a release, change
+        // both lines, then tag the commit v<versionName> (see RELEASING.md).
+        // versionCode = major * 10000 + minor * 100 + patch.
+        versionCode = 40000
+        versionName = "4.0.0"
+        if (testBuild != null) {
+            versionCode = testBuild.toInteger()
+            versionName = versionName + "-test." + testBuild
+        }
         buildConfigField "String", "MAXIMA_VERSION", "\"${maximaVersion}\""
         ndk {
             abiFilters.add('arm64-v8a')

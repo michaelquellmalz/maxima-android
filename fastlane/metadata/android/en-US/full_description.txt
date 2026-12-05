@@ -1,0 +1,23 @@
+<p>The complete <b>Maxima</b> computer algebra system on your phone or tablet: symbolic and numeric computation with typeset results, plots and the full reference manual. Everything works offline; the app has no permissions and collects no data.</p>
+
+<p>Maxima solves equations, differentiates and integrates, simplifies expressions, computes limits, series, matrices, differential equations and much more, with exact numbers or any number of digits.</p>
+
+<p><b>Features</b></p>
+<ul>
+<li><b>Full Maxima 5.50</b> with its share packages, running on the device.</li>
+<li><b>Typeset results</b> as in a textbook (MathJax); long ones are broken across lines. Tap a result to simplify or plot it, to copy it as Maxima input, as LaTeX or as an image, or to share or save it.</li>
+<li><b>Plots in the worksheet</b>: plot2d, plot3d, draw2d, draw3d (and wxMaxima's wxplot2d, wxdraw2d, …) appear right below the command. Tap a plot to zoom it, or to share, copy or save it.</li>
+<li><b>Input made for touch</b>: an extra key row with brackets, operators, cursor keys and the command history; function suggestions with their arguments; wxMaxima-style templates (picking integrate gives integrate(expr, x)); brackets closed automatically.</li>
+<li><b>Templates</b> for plots, calculus, equations and algebra, inspired by wxMaxima's dialogs.</li>
+<li><b>The complete reference manual, offline</b>, with formulas and examples: tap an example to run it. Search by function name or text; "? name" opens a function's entry. On tablets the manual opens beside the worksheet.</li>
+<li><b>wxMaxima files</b>: export the session's commands as a .wxm file; load .wxm files and Maxima scripts.</li>
+<li><b>Light and dark theme</b>, including formulas, plots and the manual.</li>
+<li><b>Phones and tablets</b>, portrait and landscape, split screen.</li>
+<li><b>Long computations</b>: interrupt a calculation or restart Maxima.</li>
+</ul>
+
+<p>Needs a 64-bit ARM device (arm64-v8a).</p>
+
+<p>This app continues <i>Maxima on Android</i> by Yasuaki Honda (2012–2019). It bundles Maxima, ECL and gnuplot, all built from source, and MathJax.</p>
+
+<p>Licence: GNU GPL version 2 or later. Bundled components keep their own licences (Maxima: GPL; ECL: LGPL; gnuplot: gnuplot licence; MathJax: Apache 2.0); their texts are in the app.</p>

@@ -1,0 +1,20 @@
+# Dependabot: pull requests when GitHub Actions or the Gradle plugin and
+# AndroidX libraries have new versions (checked monthly, grouped so there
+# are few pull requests). The engine's versions (ECL, Maxima, gnuplot,
+# MathJax) are pinned in engine/ and updated by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ['*']
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      gradle:
+        patterns: ['*']

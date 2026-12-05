@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Wrong result or Maxima bug
+    url: https://sourceforge.net/p/maxima/bugs/
+    about: If Maxima on a computer gives the same wrong result, please report it to the Maxima project.
+  - name: Questions about using Maxima
+    url: https://sourceforge.net/projects/maxima/lists/maxima-discuss
+    about: The Maxima mailing list answers questions about Maxima itself.

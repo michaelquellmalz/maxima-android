@@ -1,0 +1,1 @@
+Full Maxima computer algebra, offline: typeset formulas, plots and the manual

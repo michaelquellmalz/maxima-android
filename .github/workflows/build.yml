@@ -157,6 +157,19 @@ jobs:
           test -f engine-out/jniLibs/arm64-v8a/libmaxima.so
           test -f engine-out/jniLibs/arm64-v8a/libgnuplot.so
 
+      - name: Check tag against the app version
+        # A tag v4.0.0 (or v4.0.0-test1) must be on a commit whose
+        # app/build.gradle says versionName "4.0.0": F-Droid builds the tag
+        # with exactly these numbers.
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          name=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' app/build.gradle)
+          echo "versionName in app/build.gradle: $name, tag: $GITHUB_REF_NAME"
+          case "$GITHUB_REF_NAME" in
+            "v$name"|"v$name"-*) ;;
+            *) echo "::error::Tag $GITHUB_REF_NAME does not match versionName $name"; exit 1 ;;
+          esac
+
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -172,7 +185,7 @@ jobs:
         # (After one successful build the dependencies come from the cache.)
         run: |
           for attempt in 1 2 3; do
-            gradle assembleDebug -PversionCode=${{ github.run_number }} --stacktrace 2>&1 | tee gradle.log
+            gradle assembleDebug -PtestBuild=${{ github.run_number }} --stacktrace 2>&1 | tee gradle.log
             status=${PIPESTATUS[0]}
             [ "$status" -eq 0 ] && exit 0
             grep -q "status code 429" gradle.log || exit "$status"
@@ -222,7 +235,8 @@ jobs:
           tar -C dist -czf dist/corresponding-source.tar.gz sources
           ls -la dist
 
-      - uses: softprops/action-gh-release@v3
+      # third-party action with write access: pinned to a commit (v3.0.5)
+      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60
         with:
           prerelease: true
           files: |
