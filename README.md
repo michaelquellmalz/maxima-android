@@ -38,15 +38,25 @@ Current maintainer: **Michael Quellmalz**.
   `wxanimate` show their plots in the worksheet with a slider and a play
   button. Names like `x_a`, `v_max` and `alpha_i` are shown with
   subscripts, as in wxMaxima (`wxsubscripts`).
+* **Tables and statistics plots.** `table_form` shows a matrix or list as a
+  table; `wxhistogram`, `wxscatterplot`, `wxbarsplot`, `wxpiechart` and
+  `wxboxplot` (package `descriptive`) plot in the worksheet.
+* **The worksheet stays.** When Android closes the app, the worksheet is
+  there again on the next start (Maxima itself starts afresh). **New
+  worksheet** offers to save the commands first.
 * **The complete reference manual, offline.** With formulas and examples:
   tap an example to run it. Search by function name or text; `? name`, or
   the help button next to a suggestion, opens a function's entry. On
   tablets the manual opens beside the worksheet.
 * **wxMaxima files.** Export the session's commands as a `.wxm` file; load
   `.wxm` files and Maxima scripts.
+* **Web page and PDF.** Export the worksheet with its formulas and plots as
+  a web page (`.html`) that needs nothing else, or print it or save it as a
+  PDF.
 * **Light and dark theme**, including formulas, plots and the manual.
 * **Phones and tablets**, portrait and landscape, split screen; Android 7
-  to 16 on 64-bit ARM devices.
+  to 16 on 64-bit ARM devices (x86_64, for Chromebooks and emulators, can
+  be built as well).
 * **Long computations.** Interrupt a calculation or restart Maxima; very
   long results are shown as text until you ask for the formula.
 * **Free software** (GPL), built entirely from source.
@@ -60,7 +70,9 @@ Current maintainer: **Michael Quellmalz**.
 | Maxima manual (English, offline, formulas via bundled MathJax) | built in CI |
 | App for Android 7–16 (minSdk 24, target API 36) | tested on one phone so far |
 | `lapack`, `cobyla`, `fftpack5` packages | do not load (too large for ECL's bytecode compiler); `load()` says so |
-| QEPCAD, 32-bit ARM, x86_64 | not yet |
+| x86_64 (Chromebooks, emulators) | builds (CI, best effort); runs on an emulator; not in the test APK |
+| QEPCAD | not yet |
+| 32-bit ARM | not planned (ECL's compiler writes C for the word size of the machine it runs on) |
 
 ## What changed compared with the original
 
@@ -86,6 +98,12 @@ Current maintainer: **Michael Quellmalz**.
   functions it calls are looked up in `package-index.txt` (written by
   `engine/make-package-index.sh`), and the app is asked whether to load
   the package of one Maxima does not know.
+  Maxima's TeX is corrected where MathJax showed it wrongly or oddly:
+  `-1/2` without brackets, `mod`, bigfloats, very long numbers (which may
+  now break across lines), operators defined with `infix` and friends.
+  `table_form` is added.
+  `tests/init-test.sh` runs `init.lisp` in Maxima for the build machine
+  and checks its output (also in CI).
 * gnuplot is the unmodified release. Its start-up `setuid(getuid())` is
   forbidden for Android apps ("Bad system call"), and its `tmpfile()`
   cannot write in an app, so a tiny library (`engine/gnuplot-preload.c`)
@@ -119,7 +137,11 @@ Current maintainer: **Michael Quellmalz**.
   background. Exported images stay light.
 * Very long results are not typeset unless asked, to keep the app fast.
 * The session's commands can be exported as a wxMaxima `.wxm` file; `.wxm`
-  files load with "Load script file".
+  files load with "Load script file". The worksheet can be exported as a
+  web page or printed (or saved as PDF).
+* The worksheet is kept when Android closes the app (`worksheet.json` in
+  the app's files) and shown again on the next start; Quit forgets it.
+  New worksheet clears it, after offering to save the commands.
 * Manual one tap away (book icon), next to the worksheet on large screens
   (setting: also on phones in landscape, or never).
   Completion suggestions have a help button; `? name` and `describe(name)`
@@ -137,6 +159,12 @@ Everything builds on GitHub Actions (`.github/workflows/build.yml`):
    Android with the NDK. It is slow (an hour or more) but cached until
    something in `engine/` or `maximaVersion` in `gradle.properties` changes.
 2. **app** job: builds the test APK with Gradle.
+3. **tests** job: builds ECL and Maxima for the build machine
+   (`HOST_ONLY=1 engine/build-engine.sh`, cached) and runs
+   `tests/init-test.sh`, which feeds `tests/init-test.mac` to Maxima with
+   the app's `init.lisp` and checks the output.
+4. **engine-x86_64** job: builds the engine for x86_64 as well (secondary;
+   a failure does not fail the run).
 
 The test APK appears under **Actions → (a run) → Artifacts →
 maxima-android-test-apk**. Pushing a tag `v*` also creates a GitHub
@@ -153,7 +181,15 @@ gradle assembleDebug         # Gradle 9.9, JDK 17, Android SDK 37
 ```
 
 `build-all.sh` runs `build-engine.sh`, `build-gnuplot.sh` and
-`build-manual.sh`, which can also be run one by one.
+`build-manual.sh`, which can also be run one by one. Run it once more with
+`ABI=x86_64` to add the x86_64 engine; the APK then contains both.
+
+To test `init.lisp` without the NDK:
+
+```sh
+HOST_ONLY=1 bash engine/build-engine.sh   # ECL and Maxima for this machine
+bash tests/init-test.sh
+```
 
 Test builds from CI are numbered by their run (`4.0.0-test.57`); releases
 have fixed version numbers. See [RELEASING.md](RELEASING.md).

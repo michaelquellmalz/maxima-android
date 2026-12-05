@@ -58,6 +58,7 @@ body {
 }
 .result .math mjx-container {
   margin: 0.2em 0 !important;
+  text-align: left !important; /* MathJax's own CSS centres display math */
 }
 .result .fallback {
   font-family: monospace;
@@ -151,4 +152,11 @@ button.more {
   color: #888;
   font-style: italic;
   margin: 4px 0;
+}
+
+/* Printing (and "save as PDF"): no controls, nothing cut across pages */
+@media print {
+  button, .anim-bar input, .anim-play { display: none !important; }
+  .result, .plot { break-inside: avoid; }
+  .plot img, .anim-box { max-width: min(100%, 16cm); }
 }

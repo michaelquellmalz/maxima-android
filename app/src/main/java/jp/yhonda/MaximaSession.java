@@ -392,7 +392,7 @@ public final class MaximaSession {
     }
 
     /** The plot as a data: URL, or null if it is too large or cannot be read. */
-    private static String dataUrl(File svg) {
+    static String dataUrl(File svg) {
         long size = svg.length();
         if (size <= 0 || size > MAX_INLINE_PLOT) return null;
         try (FileInputStream in = new FileInputStream(svg)) {

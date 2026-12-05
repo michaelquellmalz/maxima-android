@@ -848,6 +848,13 @@ $WEYL	ctensor
 $WHEEL_GRAPH	graphs
 $WIENER_INDEX	graphs
 $WRONSKIAN	functs
+$WXBARSPLOT	descriptive
+$WXBOXPLOT	descriptive
+$WXDRAWDF	drawdf
+$WXHISTOGRAM	descriptive
+$WXPIECHART	descriptive
+$WXSCATTERPLOT	descriptive
+$WXSTARPLOT	descriptive
 $Zeilberger	zeilberger
 $cnot	quantum_computing
 $dispJordan	diag

@@ -11,6 +11,15 @@
 #   assets/ecl-<abi>.zip         ECL's runtime directory (modules, encodings)
 #   assets/licenses/{maxima,ecl}/ licence files of what is bundled
 #
+# ABI: arm64-v8a (default: phones and tablets) or x86_64 (Chromebooks and
+# emulators, which could also run arm64-v8a through ARM translation, but
+# more slowly). Both use the same ECL and Maxima for the build machine in
+# $WORK, so building the second ABI takes less time.
+#
+# HOST_ONLY=1 builds only ECL and Maxima for the build machine (steps 1 and
+# 3), without the NDK: for tests/init-test.sh, which runs the app's
+# init.lisp in that Maxima.
+#
 # Approach (adapted from Termux, https://github.com/termux/termux-packages,
 # packages/ecl and packages/maxima; their build recipes are licensed like the
 # packages themselves, LGPL for ECL and GPL for Maxima):
@@ -38,6 +47,7 @@ MAXIMA_SHA256=${MAXIMA_SHA256:-0bc4b5e11fe153ef20b24a3a816b668ece5378cc738fa24ca
 ECL_VERSION=${ECL_VERSION:-26.5.5}
 ECL_SHA256=${ECL_SHA256:-a01a5bcda8c5b73e59dda3494fd13e5fec5db6aa1dad782c3cc3bb57f1633435}
 ABI=${ABI:-arm64-v8a}
+export -n ABI   # GMP's configure reads an ABI variable of its own (32 or 64)
 API=${ANDROID_API:-24}
 NDK=${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME:-}}
 JOBS=${JOBS:-$(nproc)}
@@ -49,12 +59,18 @@ OUT=${OUT:-$PWD/engine-out}
 log() { printf '\n=== %s ===\n' "$*"; }
 die() { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
+HOST_ONLY=${HOST_ONLY:-}
+if [ -z "$HOST_ONLY" ]; then
 [ -n "$NDK" ] && [ -d "$NDK" ] || die "Set ANDROID_NDK_HOME to an Android NDK directory."
 
+# ECL compiles Lisp to C for the word size of the ECL that runs the
+# compiler, which is 64-bit here: 32-bit ABIs are not supported.
 case "$ABI" in
-  arm64-v8a)   TRIPLE=aarch64-linux-android;    HOST=aarch64-linux-android; CROSS=android-arm64 ;;
-  armeabi-v7a) die "armeabi-v7a is not supported yet (it needs a 32-bit host ECL build)" ;;
-  *) die "Unsupported ABI $ABI (supported: arm64-v8a)" ;;
+  arm64-v8a) TRIPLE=aarch64-linux-android; HOST=aarch64-linux-android
+             CROSS_CONFIG=util/android-arm64.cross_config; ARCH='ARM|aarch64' ;;
+  x86_64)    TRIPLE=x86_64-linux-android;  HOST=x86_64-linux-android
+             CROSS_CONFIG=$HERE/ecl-android-x86_64.cross_config; ARCH='x86-64' ;;
+  *) die "Unsupported ABI $ABI (supported: arm64-v8a, x86_64)" ;;
 esac
 
 TC=$NDK/toolchains/llvm/prebuilt/linux-x86_64
@@ -64,10 +80,11 @@ TARGET_RANLIB=$TC/bin/llvm-ranlib
 TARGET_STRIP=$TC/bin/llvm-strip
 SYSROOT_LIB=$TC/sysroot/usr/lib/$HOST
 [ -x "$TARGET_CC" ] || die "Compiler not found: $TARGET_CC"
+fi
 
 SRC=$WORK/src
 HPREFIX=$WORK/host-prefix          # host ECL + host Maxima
-TPREFIX=$WORK/target-prefix        # Android ECL (headers, libecl.so, modules)
+TPREFIX=$WORK/target-prefix-$ABI   # Android ECL (headers, libecl.so, modules)
 WRAP=$WORK/wrap                    # gcc/cc/ar wrappers for the cross step
 mkdir -p "$SRC" "$HPREFIX" "$TPREFIX" "$WRAP" "$OUT"
 
@@ -125,7 +142,7 @@ export PATH=$HPREFIX/bin:$PATH
 ecl --version
 
 # ---------------------------------------------------------------- 2. Android ECL
-if [ ! -f "$TPREFIX/include/ecl/ecl.h" ]; then
+if [ -z "$HOST_ONLY" ] && [ ! -f "$TPREFIX/include/ecl/ecl.h" ]; then
   log "2/4 Cross-compiling ECL for Android ($ABI)"
   # Bionic has pthread and rt inside libc; give the linker empty stand-ins
   # in case a configure test or link line asks for -lpthread / -lrt.
@@ -135,7 +152,7 @@ if [ ! -f "$TPREFIX/include/ecl/ecl.h" ]; then
       "$TARGET_AR" rcs "$TPREFIX/lib/lib$l.a"
     fi
   done
-  rm -rf "$WORK/target-ecl"; mkdir -p "$WORK/target-ecl"; cd "$WORK/target-ecl"
+  rm -rf "$WORK/target-ecl-$ABI"; mkdir -p "$WORK/target-ecl-$ABI"; cd "$WORK/target-ecl-$ABI"
   export ECL_TO_RUN=$HPREFIX/bin/ecl
   CC=$TARGET_CC AR=$TARGET_AR RANLIB=$TARGET_RANLIB \
   CFLAGS="-O2 -fPIC -std=gnu17" LDFLAGS="$TARGET_LDFLAGS" \
@@ -144,7 +161,7 @@ if [ ! -f "$TPREFIX/include/ecl/ecl.h" ]; then
       --prefix="$TPREFIX" \
       --host="$HOST" \
       --build=x86_64-pc-linux-gnu \
-      --with-cross-config="$ECL_SRC/util/$CROSS.cross_config" \
+      --with-cross-config="$(cd "$ECL_SRC" && realpath "$CROSS_CONFIG")" \
       --disable-c99complex \
       --enable-gmp=included \
       --enable-boehm=included \
@@ -153,7 +170,7 @@ if [ ! -f "$TPREFIX/include/ecl/ecl.h" ]; then
   make install
   unset ECL_TO_RUN
 fi
-file -L "$TPREFIX/lib/libecl.so"
+[ -n "$HOST_ONLY" ] || file -L "$TPREFIX/lib/libecl.so"
 
 # ---------------------------------------------------------------- 3. host Maxima
 HOST_MAX=$WORK/host-maxima
@@ -163,9 +180,13 @@ if [ ! -e "$HOST_MAX/src/binary-ecl/maxima" ]; then
   ./configure --prefix="$HPREFIX" --enable-ecl
   make -C src
 fi
+if [ -n "$HOST_ONLY" ]; then
+  log "Done: Maxima for the build machine in $HOST_MAX, ECL in $HPREFIX"
+  exit 0
+fi
 
 # ---------------------------------------------------------------- 4. Android Maxima
-TGT_MAX=$WORK/target-maxima
+TGT_MAX=$WORK/target-maxima-$ABI
 log "4/4 Cross-compiling Maxima for Android ($ABI)"
 if [ ! -d "$TGT_MAX" ]; then
   cp -a "$MAX_SRC" "$TGT_MAX"
@@ -203,8 +224,8 @@ while [ ! -e src/binary-ecl/maxima ]; do
     die "Build stopped making progress (see the log above)"
   fi
 done
-file src/binary-ecl/maxima | tee /dev/stderr | grep -q 'ARM\|aarch64' \
-  || die "src/binary-ecl/maxima is not an Android/ARM executable"
+file src/binary-ecl/maxima | tee /dev/stderr | grep -qE "$ARCH" \
+  || die "src/binary-ecl/maxima is not an Android $ABI executable"
 
 # ---------------------------------------------------------------- package
 log "Packaging"
@@ -243,7 +264,7 @@ for f in "$JNI"/*.so; do
 done
 
 # Maxima data: share/ plus licence files.
-STAGE=$WORK/stage; rm -rf "$STAGE"; mkdir -p "$STAGE/maxima-$MAXIMA_VERSION"
+STAGE=$WORK/stage-$ABI; rm -rf "$STAGE"; mkdir -p "$STAGE/maxima-$MAXIMA_VERSION"
 cp -a "$MAX_SRC/share" "$STAGE/maxima-$MAXIMA_VERSION/"
 # lisp-utils/defsystem.lisp is loaded by share packages (lapack, cobyla, ...)
 mkdir -p "$STAGE/maxima-$MAXIMA_VERSION/lisp-utils"

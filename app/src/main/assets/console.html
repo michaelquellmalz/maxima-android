@@ -67,7 +67,13 @@
             });
           }, -1);
         });
-        MathJax.startup.promise.then(function () { moa.mathReady(); });
+        MathJax.startup.promise.then(function () {
+          // Without a page typeset MathJax does not add its CSS for SVG
+          // output, which draws table rules and frames (table_form): they
+          // were filled black.
+          document.head.appendChild(MathJax.svgStylesheet());
+          moa.mathReady();
+        });
       }
     }
   };

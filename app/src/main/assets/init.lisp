@@ -291,10 +291,104 @@
 ;;; \begin{pmatrix}...\fi, to suit both plain TeX and LaTeX; MathJax has no
 ;;; \ifx and showed a bar instead. Plain LaTeX rows instead.
 (defun tex-matrix (x l r)
-  (append l '("\\begin{pmatrix}")
-          (mapcan #'(lambda (y) (tex-list (cdr y) nil (list "\\\\ ") "&"))
-                  (cdr x))
-          '("\\end{pmatrix}") r))
+  (let ((rows (mapcar #'(lambda (y) (tex-list (cdr y) nil nil "&")) (cdr x))))
+    (append l '("\\begin{pmatrix}")
+            (and rows (reduce #'(lambda (a b) (append a '("\\\\ ") b)) rows))
+            '("\\end{pmatrix}") r)))
+
+;;; Negative fractions: unary minus binds tighter than a quotient, so
+;;; Maxima wrote -1/2 as -(1/2). A TeX fraction needs no parentheses there.
+;;; (Only unary minus binds between 122 and 135.)
+(defprop mquotient 135 tex-lbp)
+(defprop rat 135 tex-lbp)
+
+;;; Neither does a product: -(sqrt(3)*%i) as Maxima's 2D display shows it.
+;;; The product's first factor is still bracketed if it is a sum.
+(defprop moa-minus-product 110 tex-rbp)
+(defun moa-tex-mminus (x l r)
+  (if (and (consp (cadr x)) (consp (car (cadr x))) (eq (caar (cadr x)) 'mtimes))
+      (tex (cadr x) (append l '("-")) r 'moa-minus-product rop)
+      (tex-prefix x l r)))
+(defprop mminus moa-tex-mminus tex)
+
+;;; mod(a, b): Maxima writes a \rm{mod} b, which TeX shows as "amodb".
+(defprop $mod ("\\bmod ") texsym)
+
+;;; Bigfloats: Maxima writes 3.14b0 as 3.14_B \times 10^{0}; leave out the
+;;; power of ten when it is 0. Long numbers may break onto the next line
+;;; (MathJax does not break a line inside a number by itself).
+(defun moa-breakable-digits (s)
+  (if (< (length s) 40)
+      s
+      (with-output-to-string (out)
+        (loop for i from 0 below (length s) by 10
+              do (when (plusp i) (write-string "\\allowbreak " out))
+                 (write-string s out :start i :end (min (length s) (+ i 10)))))))
+
+(defvar *moa-texnumformat* (symbol-function 'texnumformat))
+(defun texnumformat (atom)
+  (let ((s (funcall *moa-texnumformat* atom)))
+    (if (integerp atom) (moa-breakable-digits s) s)))
+
+(defun tex-bigfloat (x l r)
+  (let* ((s (format nil "~{~A~}" (fpformat x)))
+         (b (position-if #'(lambda (c) (char-equal c #\b)) s)))
+    (if (null b)
+        (append l (list s) r)
+        (let ((mant (moa-breakable-digits (subseq s 0 b)))
+              (expo (subseq s (1+ b))))
+          (append l (list (if (string= expo "0")
+                              (concatenate 'string mant "_B")
+                              (concatenate 'string mant "_B \\times 10^{" expo "}")))
+                  r)))))
+
+;;; Operators defined with infix, nary, prefix, postfix and matchfix:
+;;; Maxima's TeX writes a << b as <<(a, b). Use the operator notation, as
+;;; the 2D display does. texput(op, ...) still has the last word.
+(defun moa-tex-opname (chars)
+  (let ((s (string-trim " " (coerce chars 'string))))
+    (if (every #'alphanumericp s)
+        (concatenate 'string "\\mathrm{" s "}")
+        ;; each character in braces: no relation spacing inside <| or <<
+        (with-output-to-string (out)
+          (loop for c across s do
+            (write-char #\{ out)
+            (case c
+              ((#\{ #\} #\$ #\% #\& #\# #\_) (write-char #\\ out) (write-char c out))
+              (#\\ (write-string "\\backslash " out))
+              (#\^ (write-string "\\hat{}" out))
+              (#\~ (write-string "\\sim " out))
+              (t (write-char c out)))
+            (write-char #\} out))))))
+
+(defvar *moa-tex-function* (symbol-function 'tex-function))
+(defun tex-function (x l r op)
+  (let* ((f (caar x))
+         (n (length (cdr x)))
+         (dim (and (symbolp f)
+                   (or (get f 'moa-opsym) (not (get f 'texsym)))
+                   (get f 'dimension)))
+         (d (and dim (get f 'dissym)))
+         (fn (case dim
+               (dimension-infix (and (= n 2) 'tex-infix))
+               (dimension-nary (and (>= n 2) 'tex-nary))
+               (dimension-prefix (and (= n 1) 'tex-prefix))
+               (dimension-postfix (and (= n 1) 'tex-postfix))
+               (dimension-match 'tex-matchfix))))
+    (if (and fn d)
+        (progn
+          (setf (get f 'moa-opsym) t)
+          (setf (get f 'texsym)
+                (if (eq dim 'dimension-match)
+                    ;; as Maxima's own: ((left) right)
+                    (list (list (concatenate 'string "\\mathopen{" (moa-tex-opname (car d)) "} "))
+                          (concatenate 'string " \\mathclose{" (moa-tex-opname (cdr d)) "}"))
+                    (list (case dim
+                            ((dimension-infix dimension-nary)
+                             (concatenate 'string " \\mathbin{" (moa-tex-opname d) "} "))
+                            (t (concatenate 'string "{" (moa-tex-opname d) "} "))))))
+          (funcall fn x l r))
+        (funcall *moa-tex-function* x l r op))))
 
 ;;; Products: Maxima separates all factors with a thin space, so 2*3^(3/2)
 ;;; looks like 23^(3/2) and 27*5^x like 275^x. Put a centred dot before a
@@ -307,8 +401,17 @@
            (not (alike1 (caddr e) '((rat simp) 1 2)))
            (not (alike1 (caddr e) '((rat) 1 2))))))
 
+;;; A monomial such as 6 a^2 c^2 is kept on one line: in braces, which
+;;; MathJax does not break inside (it would break at the thin spaces).
+(defun moa-simple-factor-p (e)
+  (or (atom e)
+      (and (consp (car e)) (member (caar e) '(mexpt rat bigfloat))
+           (every #'atom (cdr e)))))
+
 (defun moa-tex-mtimes (x l r)
   (let ((y (cdr x)) (ext-lop lop) (ext-rop rop) (op (caar x)))
+    (when (and (cdr y) (every #'moa-simple-factor-p y))
+      (setq l (append l (list "{")) r (cons "}" r)))
     (if (or (null y) (null (cdr y)))
         (tex-function x l r t)
         (do ((nl) (lop ext-lop op) (rop op (if (null (cdr y)) ext-rop op)))
@@ -551,6 +654,34 @@
 (defmspec $wxanimate_draw (l) (moa-animate '$draw2d '$wxanimate_draw (cdr l)))
 (defmspec $with_slider_draw3d (l) (moa-animate '$draw3d '$with_slider_draw3d (cdr l)))
 (defmspec $wxanimate_draw3d (l) (moa-animate '$draw3d '$wxanimate_draw3d (cdr l)))
+
+;;; wxMaxima's table_form(data): a matrix, a list of lists (the rows) or a
+;;; list (one column) shown as a table with rules. Shown like disp() shows
+;;; an expression (without a label); returns done. Further arguments
+;;; (wxMaxima's options) are accepted and ignored.
+(defun moa-tex-cell (x)
+  (handler-case ($tex1 x)
+    (error () (moa-tex-text (moa-input-form x)))))
+
+(defmfun $table_form (data &rest options)
+  (declare (ignore options))
+  (let ((rows (cond (($matrixp data) (mapcar #'cdr (cdr data)))
+                    ((and ($listp data) (cdr data) (every #'$listp (cdr data)))
+                     (mapcar #'cdr (cdr data)))
+                    (($listp data) (mapcar #'list (cdr data)))
+                    (t (merror "table_form: expected a matrix or a list; found: ~M" data)))))
+    (let* ((ncol (reduce #'max rows :key #'length :initial-value 1))
+           (tex (with-output-to-string (s)
+                  (format s "\\begin{array}{|~{~A~}}\\hline " (loop repeat ncol collect "c|"))
+                  (dolist (r rows)
+                    (format s "~{~A~^ & ~} \\\\ \\hline " (mapcar #'moa-tex-cell r)))
+                  (format s "\\end{array}"))))
+      (format t "~C~C~A~C~A~C" (code-char 2) (code-char 31) (moa-strip-controls tex)
+              (code-char 31)
+              (moa-strip-controls (handler-case (moa-input-form data) (error () "")))
+              (code-char 3))
+      (finish-output)
+      '$done)))
 
 ;;; Optional user start-up file: @FILESDIR@/maxima-init.mac
 (if (probe-file "@FILESDIR@/maxima-init.mac")

@@ -208,21 +208,46 @@
     }
   }
 
-  function typeset(r) {
+  // The SVG is sized in ex of the page's font, so MathJax must know the
+  // real ex to fit lines to the width (about 0.54 em in Android's serif
+  // font, not the 0.5 em MathJax assumes).
+  var exRatio = 0;
+  function exSize(el, em) {
+    if (!exRatio) {
+      var probe = document.createElement('div');
+      probe.style.cssText = 'position:absolute;visibility:hidden;width:100ex;height:0';
+      el.appendChild(probe);
+      var w = probe.getBoundingClientRect().width;
+      el.removeChild(probe);
+      var fs = parseFloat(getComputedStyle(el).fontSize) || 16;
+      exRatio = w > 0 ? w / 100 / fs : 0.5;
+    }
+    return em * exRatio;
+  }
+
+  function typeset(r, fit) {
     var math = r.el.querySelector('.math');
     if (!mathIsReady) { pending.push(r); return; }
+    var width;
     typesetChain = typesetChain.then(function () {
       // Tell MathJax how wide the result may be, so long results are
       // broken into lines that fit the screen (phone or tablet).
       var em = parseFloat(getComputedStyle(math).fontSize) || 16;
-      var width = math.clientWidth || (window.innerWidth - 80);
+      width = math.clientWidth || (window.innerWidth - 80);
       return MathJax.tex2svgPromise(r.tex, {
-        display: true, em: em, ex: em / 2, containerWidth: width
+        display: true, em: em, ex: exSize(math, em),
+        containerWidth: width * (fit || 1)
       });
     }).then(function (node) {
       if (!r.el) return; // removed meanwhile
       math.textContent = '';
       math.appendChild(node);
+      // The lines can come out wider than asked (the device's font metrics
+      // differ from MathJax's): once, ask for less by the overshoot.
+      var got = math.scrollWidth;
+      if (!fit && width > 0 && got > math.clientWidth + 2) {
+        typeset(r, 0.98 * math.clientWidth / got);
+      }
       if (nearBottom()) scrollToEnd();
     }).catch(function (e) {
       console.log('MathJax failed: ' + e);
@@ -490,7 +515,7 @@
       mathIsReady = true;
       var p = pending;
       pending = [];
-      p.forEach(typeset);
+      p.forEach(function (r) { typeset(r); });
     },
 
     /** Dark theme on or off: colours of the page and of the plots. */
@@ -532,6 +557,44 @@
         // whether its label (%o3) still means this result in Maxima
         current: r.session === sessionNo
       } : null);
+    },
+
+    /**
+     * The worksheet as a web page that needs nothing else (formulas as
+     * SVG, plots as images, in the light colours), handed to the app's
+     * onHtml to be saved.
+     */
+    exportHtml: function (title) {
+      var lights = new Map();
+      plotImages.forEach(function (p) { lights.set(p.img, p.light); });
+      var copy = sheet().cloneNode(true);
+      var orig = sheet().querySelectorAll('img'), imgs = copy.querySelectorAll('img');
+      for (var i = 0; i < imgs.length && i < orig.length; i++) {
+        var light = lights.get(orig[i]);
+        if (light) imgs[i].src = light;   // not the dark copy
+      }
+      copy.querySelectorAll('button, input').forEach(function (e) { e.remove(); });
+      copy.querySelectorAll('.selected').forEach(function (e) { e.classList.remove('selected'); });
+      // The page may not read console.css (an asset): the app puts it in
+      // place of this marker. MathJax's CSS follows.
+      var css = '/*@CONSOLE_CSS@*/\n';
+      for (var s = 0; s < document.styleSheets.length; s++) {
+        try {
+          var rules = document.styleSheets[s].cssRules;
+          for (var j = 0; j < rules.length; j++) css += rules[j].cssText + '\n';
+        } catch (e) { /* a style sheet that cannot be read */ }
+      }
+      function esc(t) {
+        return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+      }
+      var html = '<!DOCTYPE html>\n<html style="' + esc(document.documentElement.getAttribute('style') || '')
+          + '"><head><meta charset="utf-8">\n'
+          + '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+          + '<title>' + esc(title) + '</title>\n<style>\n' + css + '</style>\n</head>\n'
+          + '<body style="' + esc(document.body.getAttribute('style') || '') + '">\n'
+          + '<div id="sheet">' + copy.innerHTML + '</div>\n</body></html>\n';
+      var b = bridge();
+      if (b) b.onHtml(html);
     },
 
     /** Maxima was (re)started: the labels of earlier results mean nothing now. */

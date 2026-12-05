@@ -92,6 +92,83 @@ jobs:
           path: engine-out/sources
           retention-days: 30
 
+  # The app's init.lisp (TeX output, the protocol, packages loaded on demand)
+  # tested in Maxima for the build machine: tests/init-test.sh.
+  tests:
+    name: Tests (init.lisp)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Maxima version
+        # (see the engine job)
+        id: maxima
+        run: echo "version=$(sed -n 's/^maximaVersion=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Maxima for the build machine from cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            engine-build/host-prefix
+            engine-build/host-maxima
+          key: host-maxima-${{ hashFiles('engine/build-engine.sh', 'engine/patches/**') }}-maxima${{ steps.maxima.outputs.version }}-v1
+
+      - name: Build ECL and Maxima for the build machine
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool texinfo
+          HOST_ONLY=1 bash engine/build-engine.sh
+
+      - name: Test init.lisp
+        run: bash tests/init-test.sh
+
+  # Secondary target: x86_64 (Chromebooks and emulators, which also run the
+  # arm64-v8a APK through ARM translation). Built to see that it still
+  # builds, as an artifact; the APK stays arm64-v8a. A failure here does not
+  # fail the run.
+  engine-x86_64:
+    name: Engine for x86_64 (secondary)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Maxima version
+        # (see the engine job)
+        id: maxima
+        run: echo "version=$(sed -n 's/^maximaVersion=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore engine from cache
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: engine-out-x86_64
+          key: engine-x86_64-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/ecl-android-x86_64.cross_config', 'engine/patches/**') }}-maxima${{ steps.maxima.outputs.version }}-v1
+
+      - name: Build the engine for x86_64
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          ABI: x86_64
+          OUT: ${{ github.workspace }}/engine-out-x86_64
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf automake libtool texinfo patchelf zip file
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-engine.sh
+          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-gnuplot.sh
+          test -f engine-out-x86_64/jniLibs/x86_64/libmaxima.so
+          test -f engine-out-x86_64/jniLibs/x86_64/libgnuplot.so
+
+      - name: Upload engine
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-x86_64
+          path: engine-out-x86_64
+          retention-days: 7
+
   # The HTML manual, built separately so that changes to it do not rebuild
   # the engine. If it fails, the app is built without a bundled manual (the
   # app then opens the online manual).

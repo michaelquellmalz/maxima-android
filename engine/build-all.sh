@@ -18,6 +18,8 @@
 # machine and for Android).
 #
 # Usage: ANDROID_NDK_HOME=/path/to/ndk ./engine/build-all.sh
+# For x86_64 (Chromebooks, emulators) as well, run it a second time with
+# ABI=x86_64: engine-out then holds both, and the APK contains both.
 
 set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -28,8 +30,9 @@ bash "$HERE/build-gnuplot.sh"
 bash "$HERE/build-manual.sh"
 
 OUT=${OUT:-$PWD/engine-out}
-for f in jniLibs/arm64-v8a/libmaxima.so jniLibs/arm64-v8a/libgnuplot.so \
-         jniLibs/arm64-v8a/libgnuplot-preload.so assets/maxima-doc/index.html; do
+A=${ABI:-arm64-v8a}
+for f in jniLibs/$A/libmaxima.so jniLibs/$A/libgnuplot.so \
+         jniLibs/$A/libgnuplot-preload.so assets/ecl-$A.zip assets/maxima-doc/index.html; do
   [ -f "$OUT/$f" ] || { echo "ERROR: $OUT/$f is missing" >&2; exit 1; }
 done
 echo "engine-out is complete; now run: gradle assembleRelease"

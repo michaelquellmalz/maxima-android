@@ -1,0 +1,16 @@
+/* Commands for tests/init-test.sh: each line's output is checked there. */
+x^2;
+matrix([1,2],[3,4]);
+x_a + v_max + alpha_i;
+2*3^(3/2);
+plot2d(sin(x), [x, 0, 1]);
+with_slider(a, [1, 2], a*x, [x, 0, 1]);
+simplify_sum(sum(k, k, 1, n));
+table_form(matrix([1, "b"], [x^2, 4]));
+load(lapack);
+describe(integrate);
+f(x) := x^2 + 1$ compile(f)$ f(3);
+wxhistogram([1, 2, 2, 3]);
+[-1/2, mod(a, b), 1.5b0, 2^140];
+infix("<<")$ a << b;
+1/0;

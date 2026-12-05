@@ -28,7 +28,10 @@ android {
         }
         buildConfigField "String", "MAXIMA_VERSION", "\"${maximaVersion}\""
         ndk {
+            // x86_64 is included only if engine-out has it (see
+            // engine/build-all.sh); the builds in CI are arm64-v8a.
             abiFilters.add('arm64-v8a')
+            abiFilters.add('x86_64')
         }
     }
 

@@ -110,6 +110,18 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     // the open question whether to load a package (onLoadQuestion)
     private AlertDialog loadDialog;
 
+    // the worksheet's content, saved for the next start (WorksheetLog)
+    private WorksheetLog worksheet;
+    private boolean replaying;   // showing the saved worksheet: not recorded again
+    private static final java.util.Set<String> RECORDED = new java.util.HashSet<>(
+            java.util.Arrays.asList("moa.input", "moa.result", "moa.text", "moa.note",
+                    "moa.prompt", "moa.newSession"));
+
+    // the worksheet as a web page, until the file to save it in is chosen
+    private String htmlToSave;
+    private boolean newWorksheetAfterSave;  // New worksheet, once the .wxm file is written
+    private ActivityResultLauncher<String> saveHtmlLauncher;
+
     // manual pane (wide screens); its WebView is created when first opened
     private ManualView paneManual;
     private ExtraKeys extraKeys;
@@ -146,13 +158,16 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         Platform.setUpScreen(this, this::onKeyboard);
         updateTitle();
 
-        deleteOldPlots(0);
+        // plots of earlier sessions, except those of the saved worksheet
+        worksheet = WorksheetLog.load(getFilesDir());
+        deleteUnusedPlots(worksheet.plotFiles());
         history = new CommandHistory(this);
 
         registerLaunchers();
         setUpWebView();
         setUpInput();
         setUpManualPane();
+        restoreWorksheet();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -209,7 +224,14 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 });
         saveWxmLauncher = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("application/octet-stream"), uri -> {
-                    if (uri != null) writeWxm(uri);
+                    boolean thenNew = newWorksheetAfterSave;
+                    newWorksheetAfterSave = false;
+                    if (uri != null && writeWxm(uri) && thenNew) startNewWorksheet();
+                });
+        saveHtmlLauncher = registerForActivityResult(
+                new ActivityResultContracts.CreateDocument("text/html"), uri -> {
+                    if (uri != null) writeHtml(uri);
+                    htmlToSave = null;
                 });
         savePngLauncher = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("image/png"), uri -> {
@@ -375,6 +397,16 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     /** Calls a function of the page with string/number arguments. */
     private void js(String function, Object... args) {
+        if (worksheet != null && !replaying) {
+            if (RECORDED.contains(function)) {
+                Object[] call = new Object[args.length + 1];
+                call[0] = function;
+                System.arraycopy(args, 0, call, 1, args.length);
+                worksheet.add(call);
+            } else if (function.equals("moa.clear")) {
+                worksheet.clear();
+            }
+        }
         StringBuilder sb = new StringBuilder(function).append('(');
         for (int i = 0; i < args.length; i++) {
             if (i > 0) sb.append(',');
@@ -412,6 +444,16 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         @JavascriptInterface
         public void plotTapped(final int index) {
             runOnUiThread(() -> showPlot(index));
+        }
+
+        @JavascriptInterface
+        public void onHtml(final String html) {
+            runOnUiThread(() -> {
+                htmlToSave = withConsoleCss(html);
+                String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT)
+                        .format(new java.util.Date());
+                saveHtmlLauncher.launch("maxima-" + stamp + ".html");
+            });
         }
 
         @JavascriptInterface
@@ -628,7 +670,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private static final java.util.regex.Pattern PLOT_CALL = java.util.regex.Pattern.compile(
             "(\\s*/\\*.*?\\*/)*\\s*(wx)?(plot2d|plot3d|draw|draw2d|draw3d|drawdf"
                     + "|contour_plot|implicit_plot|julia|mandelbrot"
-                    + "|with_slider(_draw(3d)?)?|wxanimate(_draw(3d)?)?)\\s*\\(",
+                    + "|with_slider(_draw(3d)?)?|wxanimate(_draw(3d)?)?"
+                    + "|(wx)?(histogram|scatterplot|barsplot|piechart|boxplot|starplot))\\s*\\(",
             java.util.regex.Pattern.DOTALL);
 
     /** The input after its last ";" or "$" (outside strings and comments). */
@@ -739,6 +782,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     public void onExit(Integer exitCode) {
         updateBusy();
         if (session != null && session.quitRequested()) {
+            forgetWorksheet();
             finishAndRemoveTask();
             return;
         }
@@ -788,6 +832,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     /** A plot was made: show it in the worksheet. */
     @Override
     public void onPlot(File svg, String dataUrl) {
+        worksheet.add("plot", svg.getName());
         plots.add(svg);
         js("moa.plot", plots.size() - 1, dataUrl == null ? "" : dataUrl,
                 getString(R.string.plot_too_large), getString(R.string.plot_removed));
@@ -798,6 +843,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public void onAnimation(String variable, double fps, List<String> values,
                             List<File> svgs, List<String> dataUrls) {
+        if (!replaying) {
+            JSONArray names = new JSONArray();
+            for (File f : svgs) names.put(f.getName());
+            worksheet.add("animation", variable, fps, new JSONArray(values), names);
+        }
         int first = plots.size();
         plots.addAll(svgs);
         JSONArray urls = new JSONArray();
@@ -838,6 +888,78 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 .setNegativeButton(R.string.load_package_no, (d, w) -> answer.accept(false))
                 .setOnCancelListener(d -> answer.accept(false))
                 .show();
+    }
+
+    /** Deletes the plot files except those named. */
+    private void deleteUnusedPlots(java.util.Set<String> keep) {
+        File[] files = new File(getFilesDir(), "plots").listFiles();
+        if (files == null) return;
+        for (File f : files) {
+            if (!keep.contains(f.getName())) f.delete();
+        }
+    }
+
+    /**
+     * Shows the worksheet saved when the app was last in the background
+     * (Android may have ended it since). Maxima starts afresh, so the labels
+     * of these results are void, as after "Restart Maxima".
+     */
+    private void restoreWorksheet() {
+        if (worksheet.isEmpty()) return;
+        File dir = new File(getFilesDir(), "plots");
+        replaying = true;
+        try {
+            List<JSONArray> entries = new ArrayList<>(worksheet.entries());
+            // the prompt the old session was waiting at is not part of it
+            if (!entries.isEmpty()
+                    && entries.get(entries.size() - 1).optString(0).equals("moa.prompt")) {
+                entries.remove(entries.size() - 1);
+            }
+            for (JSONArray e : entries) {
+                String f = e.optString(0);
+                if (f.equals("plot")) {
+                    File svg = new File(dir, e.optString(1));
+                    plots.add(svg);
+                    String url = MaximaSession.dataUrl(svg);
+                    js("moa.plot", plots.size() - 1, url == null ? "" : url,
+                            getString(svg.exists() ? R.string.plot_too_large : R.string.plot_removed),
+                            getString(R.string.plot_removed));
+                } else if (f.equals("animation")) {
+                    JSONArray vals = e.optJSONArray(3), names = e.optJSONArray(4);
+                    if (vals == null || names == null) continue;
+                    List<String> values = new ArrayList<>();
+                    List<File> svgs = new ArrayList<>();
+                    List<String> urls = new ArrayList<>();
+                    for (int i = 0; i < names.length() && i < vals.length(); i++) {
+                        File svg = new File(dir, names.optString(i));
+                        values.add(vals.optString(i));
+                        svgs.add(svg);
+                        urls.add(MaximaSession.dataUrl(svg));
+                    }
+                    onAnimation(e.optString(1), e.optDouble(2, 2), values, svgs, urls);
+                } else if (f.startsWith("moa.")) {
+                    Object[] args = new Object[e.length() - 1];
+                    for (int i = 1; i < e.length(); i++) args[i - 1] = e.opt(i);
+                    if (f.equals("moa.input") && args.length > 0) sessionInputs.add(String.valueOf(args[0]));
+                    js(f, args);
+                }
+            }
+        } finally {
+            replaying = false;
+        }
+        js("moa.note", getString(R.string.worksheet_restored) + "\n");
+    }
+
+    /** Forgets the saved worksheet: the user ends the session (Quit). */
+    private void forgetWorksheet() {
+        worksheet.deleteSaved(getFilesDir());
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // Android may end the app while it is in the background
+        if (worksheet != null && !isFinishing()) worksheet.saveAsync(getFilesDir());
     }
 
     /**
@@ -1146,21 +1268,136 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         saveWxmLauncher.launch("maxima-" + stamp + ".wxm");
     }
 
-    private void writeWxm(Uri uri) {
-        if (sessionInputs.isEmpty()) {
+    /**
+     * The exported page with the worksheet's style sheet (console.css) in
+     * place of the marker moa.exportHtml leaves: the page cannot read it.
+     */
+    private String withConsoleCss(String html) {
+        String marker = "/*@CONSOLE_CSS@*/";
+        int at = html.indexOf(marker);
+        if (at < 0) return html;
+        try (java.io.InputStream in = getAssets().open("console.css")) {
+            java.io.ByteArrayOutputStream buf = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0; ) buf.write(b, 0, n);
+            String css = buf.toString("UTF-8").replace("</", "<\\/");
+            return html.substring(0, at) + css + html.substring(at + marker.length());
+        } catch (IOException e) {
+            Log.w(TAG, "console.css", e);
+            return html;
+        }
+    }
+
+    private void writeHtml(Uri uri) {
+        if (htmlToSave == null) {
             // e.g. Android ended the app while the file picker was open
             ImageExport.deleteDocument(this, uri);
-            Toast.makeText(this, R.string.toast_nothing_to_export, Toast.LENGTH_LONG).show();
+            Toast.makeText(this, R.string.toast_export_failed, Toast.LENGTH_LONG).show();
             return;
         }
         try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new IOException("cannot open " + uri);
-            out.write(wxm(sessionInputs).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            out.write(htmlToSave.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             Toast.makeText(this, R.string.toast_exported, Toast.LENGTH_SHORT).show();
         } catch (IOException | SecurityException e) {
             Log.w(TAG, "export failed", e);
             Toast.makeText(this, R.string.toast_export_failed, Toast.LENGTH_LONG).show();
         }
+    }
+
+    /**
+     * Prints the worksheet, or saves it as PDF (Android's print dialog). It
+     * is printed in the light colours, as images are exported.
+     */
+    private void printWorksheet() {
+        android.print.PrintManager pm = (android.print.PrintManager) getSystemService(PRINT_SERVICE);
+        if (pm == null) return;
+        String stamp = new java.text.SimpleDateFormat("yyyy-MM-dd-HHmm", java.util.Locale.ROOT)
+                .format(new java.util.Date());
+        String name = "maxima-" + stamp;
+        final android.print.PrintDocumentAdapter inner = webview.createPrintDocumentAdapter(name);
+        final boolean dark = isDark();
+        if (dark) js("moa.setDark", false);
+        android.print.PrintDocumentAdapter adapter = new android.print.PrintDocumentAdapter() {
+            @Override
+            public void onStart() {
+                inner.onStart();
+            }
+
+            @Override
+            public void onLayout(android.print.PrintAttributes oldAttributes,
+                                 android.print.PrintAttributes newAttributes,
+                                 android.os.CancellationSignal cancellationSignal,
+                                 LayoutResultCallback callback, Bundle extras) {
+                inner.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras);
+            }
+
+            @Override
+            public void onWrite(android.print.PageRange[] pages,
+                                android.os.ParcelFileDescriptor destination,
+                                android.os.CancellationSignal cancellationSignal,
+                                WriteResultCallback callback) {
+                inner.onWrite(pages, destination, cancellationSignal, callback);
+            }
+
+            @Override
+            public void onFinish() {
+                inner.onFinish();
+                if (dark) js("moa.setDark", isDark());
+            }
+        };
+        pm.print(name, adapter, new android.print.PrintAttributes.Builder().build());
+    }
+
+    /** Writes the session's commands as a .wxm file; false if that failed. */
+    private boolean writeWxm(Uri uri) {
+        if (sessionInputs.isEmpty()) {
+            // e.g. Android ended the app while the file picker was open
+            ImageExport.deleteDocument(this, uri);
+            Toast.makeText(this, R.string.toast_nothing_to_export, Toast.LENGTH_LONG).show();
+            return false;
+        }
+        try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new IOException("cannot open " + uri);
+            out.write(wxm(sessionInputs).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Toast.makeText(this, R.string.toast_exported, Toast.LENGTH_SHORT).show();
+            return true;
+        } catch (IOException | SecurityException e) {
+            Log.w(TAG, "export failed", e);
+            Toast.makeText(this, R.string.toast_export_failed, Toast.LENGTH_LONG).show();
+            return false;
+        }
+    }
+
+    /**
+     * New worksheet: offers to save the commands of this one first (as a
+     * .wxm file), then clears the worksheet and starts Maxima afresh.
+     */
+    private void newWorksheet() {
+        if (sessionInputs.isEmpty()) {
+            startNewWorksheet();
+            return;
+        }
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.menu_new_worksheet)
+                .setMessage(R.string.new_worksheet_message)
+                .setPositiveButton(R.string.new_worksheet_save, (d, w) -> {
+                    newWorksheetAfterSave = true;
+                    exportWxm();
+                })
+                .setNegativeButton(R.string.new_worksheet_discard, (d, w) -> startNewWorksheet())
+                .setNeutralButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void startNewWorksheet() {
+        js("moa.clear");
+        sessionInputs.clear();
+        plots.clear();
+        deleteOldPlots(0);
+        if (session != null) session.stop();
+        session = null;
+        startMaxima();
     }
 
     private String displayName(Uri uri) {
@@ -1311,6 +1548,12 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             runCommand("srestore();");
         } else if (id == R.id.playback) {
             runCommand("playback();");
+        } else if (id == R.id.new_worksheet) {
+            newWorksheet();
+        } else if (id == R.id.export_html) {
+            js("moa.exportHtml", getString(R.string.app_name));
+        } else if (id == R.id.print) {
+            printWorksheet();
         } else if (id == R.id.export_wxm) {
             exportWxm();
         } else if (id == R.id.loadscript) {
@@ -1489,6 +1732,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     }
 
     private void quit() {
+        forgetWorksheet();
         if (session != null && session.isRunning()) {
             session.send("quit();");
             // in case Maxima does not react

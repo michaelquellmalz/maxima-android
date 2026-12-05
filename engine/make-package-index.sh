@@ -27,6 +27,10 @@ GREEK="alpha|beta|gamma|delta|epsilon|zeta|eta|theta|iota|kappa|lambda|mu|nu|xi|
 cut -f1 "$DOC/function-index.txt" | grep -E '^[%A-Za-z_][%A-Za-z_0-9]*$' \
     | grep -vixE "[%A-Za-z_0-9]{1,3}|$GREEK" | sort -u > "$W/names"
 grep -xE "$KEEP" <(cut -f1 "$DOC/function-index.txt") | sort -u >> "$W/names"
+# wxMaxima's names for the statistics plots and drawdf, defined by the
+# packages but not in Maxima's manual
+printf '%s\n' wxhistogram wxscatterplot wxbarsplot wxpiechart wxboxplot \
+    wxstarplot wxdrawdf >> "$W/names"
 
 # The packages each manual page loads: page TAB package
 for f in "$DOC"/*.html; do

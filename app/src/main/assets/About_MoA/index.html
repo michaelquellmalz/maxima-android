@@ -102,6 +102,11 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     <code>;</code> or <code>$</code> at the end is run with <code>$</code>,
     so only the plot is shown; end it with <code>;</code> to also see its
     result.</li>
+  <li>Statistics plots of the package <code>descriptive</code>:
+    <code>wxhistogram</code>, <code>wxscatterplot</code>,
+    <code>wxbarsplot</code>, <code>wxpiechart</code>,
+    <code>wxboxplot</code>. <code>table_form(matrix([1, 2], [3, 4]))</code>
+    shows a matrix or a list of lists as a table.</li>
   <li>Light or dark: <b>Theme</b> in the settings (as the system, light or
     dark). In the dark theme formulas, plots and the manual are shown light
     on dark, with the plots' colours kept; images you copy, share or save
@@ -126,7 +131,15 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     start-up.</li>
   <li><b>Session › Export as wxMaxima file</b> saves the commands of this
     session as a <code>.wxm</code> file, which wxMaxima opens and this app
-    can load again.</li>
+    can load again. <b>Export as web page</b> saves the worksheet with its
+    formulas and plots as an <code>.html</code> file that any browser
+    shows; <b>Print or save as PDF</b> prints it.</li>
+  <li>When Android closes the app in the background, the worksheet is shown
+    again on the next start. Maxima itself starts afresh then: variables and
+    functions have to be defined again (tap an input to run it again).
+    <b>New worksheet</b> starts an empty one and offers to save the commands
+    of the old one first; <b>Quit</b> ends the session and forgets the
+    worksheet.</li>
 </ul>
 
 <h2>Limits</h2>
