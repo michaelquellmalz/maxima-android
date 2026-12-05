@@ -28,6 +28,7 @@ import android.webkit.WebView;
 import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SearchView;
+import androidx.appcompat.widget.TooltipCompat;
 
 /**
  * The Maxima manual, full screen (on wide screens it is shown as a pane in
@@ -86,6 +87,15 @@ public class ManualActivity extends AppCompatActivity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.manmenu, menu);
+        // smaller and larger text: two buttons side by side (also in the menu)
+        android.view.View zoom = menu.findItem(R.id.man_zoom).getActionView();
+        if (zoom != null) {
+            for (int id : new int[]{R.id.zoomSmaller, R.id.zoomBigger}) {
+                android.view.View b = zoom.findViewById(id);
+                TooltipCompat.setTooltipText(b, b.getContentDescription());
+                b.setOnClickListener(v -> manual.zoom(id == R.id.zoomBigger));
+            }
+        }
         MenuItem search = menu.findItem(R.id.man_search);
         manual.attachSearch((SearchView) search.getActionView());
         search.setOnActionExpandListener(new MenuItem.OnActionExpandListener() {

@@ -21,8 +21,34 @@
         <item>dark</item>
     </string-array>
     <string name="pref_theme">Theme</string>
+    <!-- largest width of a plot in the worksheet (CSS px; 0: the full width);
+         plots are never higher than the screen -->
+    <string-array name="plotSizeNames">
+        <item>Small</item>
+        <item>Medium</item>
+        <item>Large</item>
+        <item>Full width</item>
+    </string-array>
+    <string-array name="plotSizeValues" translatable="false">
+        <item>320</item>
+        <item>480</item>
+        <item>640</item>
+        <item>0</item>
+    </string-array>
+    <string name="pref_plot_size">Plot size in the worksheet</string>
+    <string-array name="manualBesideNames">
+        <item>On large screens (tablets)</item>
+        <item>Also on phones in landscape</item>
+        <item>Never (always full screen)</item>
+    </string-array>
+    <string-array name="manualBesideValues" translatable="false">
+        <item>auto</item>
+        <item>wide</item>
+        <item>never</item>
+    </string-array>
+    <string name="pref_manual_beside">Manual beside the worksheet</string>
 
-    <string name="app_name">Maxima on Android</string>
+    <string name="app_name">Maxima</string>
     <!-- title of the worksheet screen: short / when there is room -->
     <string name="title_main">Maxima</string>
     <string name="title_main_long">Maxima computer algebra system</string>
@@ -39,6 +65,7 @@
     <string name="man_contents">Contents</string>
     <string name="man_bigger">Larger text</string>
     <string name="man_smaller">Smaller text</string>
+    <string name="man_text_size">Text size</string>
     <string name="man_online">Online manual</string>
     <string name="man_search">Search</string>
     <string name="man_search_hint">Function name or text on this page</string>
@@ -68,6 +95,9 @@
     <string name="menu_interrupt">Interrupt computation</string>
     <string name="menu_restart">Restart Maxima</string>
     <string name="menu_debug_info">Copy debug info</string>
+    <!-- short, so that the three buttons of "Maxima stopped" fit in one row -->
+    <string name="dialog_restart">Restart</string>
+    <string name="dialog_debug_info">Debug info</string>
     <string name="confirm_restart">Restart Maxima? All variables and results of this session are lost.</string>
     <string name="restarting">Restarting Maxima…</string>
     <string name="toast_no_graph">No plot to show yet.</string>
@@ -75,6 +105,13 @@
     <string name="toast_plot_gone">This plot is no longer available.</string>
     <string name="plot_too_large">Plot too large to show here. Tap to open it.</string>
     <string name="plot_removed">Plot taken out of the worksheet to save memory. Tap to open it.</string>
+    <string name="anim_play">Play</string>
+    <string name="anim_pause">Pause</string>
+    <string name="load_package_title">Load the package %1$s?</string>
+    <string name="load_package_message">%1$s is part of the package %2$s, which Maxima does not load by itself.</string>
+    <string name="load_package_message_same">Maxima does not load the package %1$s by itself.</string>
+    <string name="load_package_yes">Load</string>
+    <string name="load_package_no">No</string>
     <string name="toast_no_example">Tap an example in the manual first.</string>
     <string name="toast_last_example">That was the last line of the example.</string>
     <string name="toast_not_example">This is not a Maxima session example.</string>
@@ -126,6 +163,7 @@
     <string name="tpl_points">Points</string>
     <string name="tpl_plot3d">Plot 3D</string>
     <string name="tpl_contour">Contour lines</string>
+    <string name="tpl_animation">Animation with a slider</string>
     <string name="tpl_section_calculus">Calculus</string>
     <string name="tpl_diff">Differentiate</string>
     <string name="tpl_integrate">Integrate</string>
@@ -138,6 +176,7 @@
     <string name="tpl_solve_system">Solve a system</string>
     <string name="tpl_find_root">Root in an interval (numerical)</string>
     <string name="tpl_ode">Differential equation</string>
+    <string name="tpl_ode_ivp">Initial value problem</string>
     <string name="tpl_section_algebra">Algebra</string>
     <string name="tpl_define">Define a function</string>
     <string name="tpl_subst">Substitute</string>
@@ -155,7 +194,7 @@
     <string name="key_fewer">Fewer keys</string>
 
     <string name="pref_extra_keys">Extra key row</string>
-    <string name="pref_extra_keys_summary">Brackets, operators, newline and cursor keys above the input field</string>
+    <string name="pref_extra_keys_summary">Brackets, operators, newline and cursor keys above the keyboard while it is open</string>
     <string name="pref_completion">Auto completion</string>
     <string name="pref_templates">Function templates</string>
     <string name="pref_templates_summary">Choosing a function from the suggestions also inserts its arguments</string>

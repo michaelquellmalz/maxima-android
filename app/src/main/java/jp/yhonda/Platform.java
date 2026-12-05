@@ -20,6 +20,7 @@ package jp.yhonda;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.view.View;
 
@@ -29,6 +30,7 @@ import androidx.activity.SystemBarStyle;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.Toolbar;
+import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -41,7 +43,9 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /**
  * Locations of the bundled engine and helpers that depend on the Android
@@ -74,7 +78,19 @@ public final class Platform {
         return new File(c.getFilesDir(), "ecl");
     }
 
-    public static String primaryAbi() {
+    /**
+     * The ABI the engine was built for: the first of the device's ABIs with an
+     * ecl-[abi].zip asset. Not simply SUPPORTED_ABIS[0]: x86_64 Chromebooks,
+     * tablets and emulators run the arm64 build through ARM translation.
+     */
+    public static String engineAbi(Context c) {
+        try {
+            List<String> assets = Arrays.asList(c.getAssets().list(""));
+            for (String abi : Build.SUPPORTED_ABIS) {
+                if (assets.contains("ecl-" + abi + ".zip")) return abi;
+            }
+        } catch (IOException ignored) {
+        }
         return Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "unknown";
     }
 
@@ -93,11 +109,6 @@ public final class Platform {
         File gnuplot = gnuplotExecutable(c);
         if (gnuplot.exists()) {
             env.put("MOA_GNUPLOT", gnuplot.getAbsolutePath());
-        }
-        // loaded before gnuplot (engine/gnuplot-preload.c)
-        File preload = new File(nativeDir(c), "libgnuplot-preload.so");
-        if (preload.exists()) {
-            env.put("MOA_GNUPLOT_PRELOAD", preload.getAbsolutePath());
         }
         return env;
     }
@@ -163,8 +174,19 @@ public final class Platform {
      * bar; screens without a Toolbar are padded below the status bar instead.
      */
     public static void setUpScreen(AppCompatActivity activity) {
+        setUpScreen(activity, null);
+    }
+
+    /** As setUpScreen(activity); onKeyboard is told when the on-screen keyboard opens or closes. */
+    public static void setUpScreen(AppCompatActivity activity, Consumer<Boolean> onKeyboard) {
         final Toolbar toolbar = activity.findViewById(R.id.toolbar);
         if (toolbar != null) activity.setSupportActionBar(toolbar);
+        // Shown behind the navigation bar and beside a display cutout. Set
+        // here because a light/dark switch does not recreate the main screen
+        // (MaximaOnAndroidActivity.rebuildForTheme), so the theme's
+        // background would stay that of the start.
+        activity.getWindow().setBackgroundDrawable(new ColorDrawable(
+                ContextCompat.getColor(activity, R.color.sheet_background)));
         View content = activity.findViewById(android.R.id.content);
         if (content == null) return;
         ViewCompat.setOnApplyWindowInsetsListener(content, (v, insets) -> {
@@ -174,8 +196,19 @@ public final class Platform {
             if (toolbar != null) {
                 toolbar.setPadding(toolbar.getPaddingLeft(), bars.top,
                         toolbar.getPaddingRight(), toolbar.getPaddingBottom());
+                // lower on screens of little height (res/values-h480dp);
+                // set here as rotating does not inflate the layout again
+                int height = bars.top + activity.getResources().getDimensionPixelSize(R.dimen.appbar_height);
+                android.view.ViewGroup.LayoutParams lp = toolbar.getLayoutParams();
+                if (lp.height != height) {
+                    lp.height = height;
+                    toolbar.setLayoutParams(lp);
+                }
             }
-            v.setPadding(bars.left, toolbar != null ? 0 : bars.top, bars.right,
+            // first: it may hide the app bar (MaximaOnAndroidActivity)
+            if (onKeyboard != null) onKeyboard.accept(insets.isVisible(WindowInsetsCompat.Type.ime()));
+            boolean bar = toolbar != null && toolbar.getVisibility() == View.VISIBLE;
+            v.setPadding(bars.left, bar ? 0 : bars.top, bars.right,
                     Math.max(bars.bottom, ime.bottom));
             return insets;
         });
@@ -191,7 +224,8 @@ public final class Platform {
         sb.append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append(", Android ").append(Build.VERSION.RELEASE)
                 .append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
-        sb.append("ABIs: ").append(Arrays.toString(Build.SUPPORTED_ABIS)).append('\n');
+        sb.append("ABIs: ").append(Arrays.toString(Build.SUPPORTED_ABIS))
+                .append(", engine ").append(engineAbi(c)).append('\n');
         sb.append("nativeLibraryDir: ").append(nativeDir(c)).append('\n');
         File[] libs = new File(nativeDir(c)).listFiles();
         if (libs == null) {

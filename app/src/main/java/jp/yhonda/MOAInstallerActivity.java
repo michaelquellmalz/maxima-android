@@ -45,6 +45,7 @@ import java.util.zip.ZipInputStream;
  *   maxima-[version]/   Maxima's share files  (assets/maxima-[version].zip)
  *   ecl/                ECL runtime directory (assets/ecl-[abi].zip)
  *   init.lisp           start-up file         (assets/init.lisp)
+ *   package-index.txt   functions of share packages (assets/package-index.txt)
  * The executables themselves are installed by Android in nativeLibraryDir.
  */
 public final class MOAInstallerActivity extends AppCompatActivity {
@@ -95,9 +96,15 @@ public final class MOAInstallerActivity extends AppCompatActivity {
             status(R.string.install_maxima_data);
             unzipAsset("maxima-" + version + ".zip", filesDir);
             status(R.string.install_maxima_binary);
-            unzipAsset("ecl-" + Platform.primaryAbi() + ".zip", filesDir);
+            unzipAsset("ecl-" + Platform.engineAbi(this) + ".zip", filesDir);
             writeInitLisp(new File(filesDir, "init.lisp"),
                     new File(filesDir, "maxima-" + version));
+            try {
+                copyAsset("package-index.txt", new File(filesDir, "package-index.txt"));
+            } catch (IOException e) {
+                // Maxima works without it, only without offering packages
+                Log.w("MoA", "no package index", e);
+            }
             return true;
         } catch (IOException | InterruptedException | RuntimeException e) {
             Log.e("MoA", "installation failed", e);
@@ -157,6 +164,15 @@ public final class MOAInstallerActivity extends AppCompatActivity {
                     while ((n = zin.read(buf)) != -1) out.write(buf, 0, n);
                 }
             }
+        }
+    }
+
+    private void copyAsset(String asset, File dest) throws IOException {
+        try (InputStream in = getAssets().open(asset);
+             OutputStream out = new FileOutputStream(dest)) {
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
         }
     }
 

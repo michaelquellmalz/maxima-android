@@ -1,1 +1,1 @@
-Maxima on Android
+Maxima Computer Algebra System

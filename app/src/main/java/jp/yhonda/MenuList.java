@@ -28,6 +28,7 @@ import android.widget.BaseAdapter;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -132,7 +133,7 @@ final class MenuList {
                 return v;
             }
         };
-        AlertDialog.Builder b = new AlertDialog.Builder(c)
+        AlertDialog.Builder b = new MaterialAlertDialogBuilder(c)
                 .setAdapter(adapter, (d, which) -> {
                     Row row = rows.get(which);
                     if (row.action != null) row.action.run();

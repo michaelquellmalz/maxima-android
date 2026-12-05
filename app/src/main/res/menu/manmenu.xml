@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
+    <!-- smaller and larger text: always as two buttons, and in the menu -->
     <item
-        android:id="@+id/gomaxima"
-        android:title="@string/man_back_to_maxima"
-        app:showAsAction="ifRoom|withText" />
+        android:id="@+id/man_zoom"
+        android:title="@string/man_text_size"
+        app:actionLayout="@layout/zoom_buttons"
+        app:showAsAction="always" />
     <item
         android:id="@+id/man_search"
         android:icon="@drawable/ic_search"
@@ -17,14 +19,16 @@
         android:title="@string/man_contents"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/gomaxima"
+        android:title="@string/man_back_to_maxima"
+        app:showAsAction="ifRoom|withText" />
+    <item
         android:id="@+id/man_smaller"
-        android:icon="@drawable/ic_zoom_out"
         android:title="@string/man_smaller"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item
         android:id="@+id/man_bigger"
-        android:icon="@drawable/ic_zoom_in"
         android:title="@string/man_bigger"
-        app:showAsAction="ifRoom" />
+        app:showAsAction="never" />
     <item android:id="@+id/man_online" android:title="@string/man_online" />
 </menu>

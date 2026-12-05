@@ -36,9 +36,11 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
 
 <h2>Using the app</h2>
 <ul>
-  <li>Type a command and press <b>Enter</b>. A <code>;</code> is added if the
+  <li>Type a command and press <b>Enter</b> (the arrow button, or the
+    keyboard's send key). A <code>;</code> is added if the
     command does not end with <code>;</code> or <code>$</code>.</li>
-  <li>The key row above the keyboard has parentheses, operators and cursor
+  <li>The key row above the keyboard (shown while the keyboard is open) has
+    parentheses, operators and cursor
     keys; <b>▾</b> opens a second row with more characters, <code>%pi</code>,
     <code>%e</code>, <code>%i</code> and <code>sqrt</code>. <b>↑</b> and
     <b>↓</b> step through earlier commands; long-press <b>←</b> or <b>→</b> to
@@ -62,8 +64,35 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     applies <code>ratsimp</code>, <code>factor</code>,
     <code>trigsimp</code>, <code>float</code>, … to it, and <b>Plot</b>
     draws it with its variable from -5 to 5.</li>
+  <li>To copy several commands and results at once, long-press the
+    worksheet and drag the selection's ends. <b>Copy</b> gives them as
+    text in Maxima's input form, e.g. <code>(%o2) x^3/3</code>; plots are
+    left out.</li>
+  <li>Select a function name in the input (long-press it) and choose
+    <b>Manual</b> in the selection menu to read its entry.</li>
+  <li>Many functions are in share packages that Maxima loads only on
+    request, e.g. <code>simplify_sum</code> or <code>mean</code>. When a
+    command calls one, the app asks whether to load its package
+    (<code>load(simplify_sum)</code>), then runs the command. In scripts,
+    write the <code>load</code> yourself.</li>
+  <li>Animations: <code>with_slider(a, makelist(k/4, k, 1, 12), sin(a*x),
+    [x, -5, 5])</code> makes one plot for each value of <code>a</code> and
+    shows them with a slider and a play button
+    (<code>with_slider_draw</code> and <code>with_slider_draw3d</code> take
+    the arguments of <code>draw2d</code> and <code>draw3d</code>;
+    <code>wxanimate</code> is the same as <code>with_slider</code>;
+    <code>wxanimate_framerate</code> sets the pictures per second, at most
+    100 pictures).</li>
+  <li>Names such as <code>x_a</code>, <code>v_max</code> or
+    <code>alpha_i</code> are shown with subscripts, like
+    <code>x_1</code>. <code>wxsubscripts: all</code> does this for every
+    name with <code>_</code>, <code>wxsubscripts: false</code> only for
+    digits; <code>wxdeclare_subscripted(name)</code> sets it for one
+    name.</li>
   <li>Plots (<code>plot2d</code>, <code>plot3d</code>, <code>draw2d</code>,
-    <code>draw3d</code>, …) appear in the worksheet. Tap a plot to zoom it
+    <code>draw3d</code>, …) appear in the worksheet, at most as high as the
+    screen (width: setting <b>Plot size in the worksheet</b>). Tap a plot to
+    see it as large as fits on the screen, zoom it
     and to share, copy or save it as an image. 3D plots are pictures and
     cannot be turned; use the <code>view</code> option
     (e.g. <code>[elevation, 30], [azimuth, 60]</code> for
@@ -80,7 +109,8 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
   <li>Very long results are shown as the beginning of their text, with
     buttons to show all of it or to typeset it as a formula.</li>
   <li>The book icon opens Maxima's reference manual; on large screens it
-    opens next to the worksheet. Tap an example in it to run it, and use
+    opens next to the worksheet (setting <b>Manual beside the
+    worksheet</b>: also on phones in landscape, or never). Tap an example in it to run it, and use
     <b>Next example</b> for its following lines. The magnifier searches the
     manual: it suggests function names while you type, or finds the text on
     the page shown. <b>Back</b> returns through the pages you opened, then

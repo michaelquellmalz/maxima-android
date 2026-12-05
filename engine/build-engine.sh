@@ -232,6 +232,10 @@ bundle_deps() { # elf
   patchelf --remove-rpath "$elf"
 }
 bundle_deps "$JNI/libmaxima.so"
+# The bundled libraries are found next to the executable by its RUNPATH
+# as well as by LD_LIBRARY_PATH (set by the app): the ARM translation of
+# x86_64 Chromebooks and emulators ignores LD_LIBRARY_PATH for executables.
+for f in "$JNI"/*.so; do patchelf --set-rpath '$ORIGIN' "$f"; done
 "$TARGET_STRIP" --strip-unneeded "$JNI"/*.so
 for f in "$JNI"/*.so; do
   echo "$(basename "$f"): needs [$(patchelf --print-needed "$f" | tr '\n' ' ')]" \

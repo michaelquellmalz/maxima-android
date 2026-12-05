@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Smaller and larger text, side by side in the manual's app bar (both
+     are also in its menu). Filled in by ManualActivity. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageButton
+        android:id="@+id/zoomSmaller"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/man_smaller"
+        android:src="@drawable/ic_zoom_out" />
+
+    <ImageButton
+        android:id="@+id/zoomBigger"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:contentDescription="@string/man_bigger"
+        android:src="@drawable/ic_zoom_in" />
+</LinearLayout>

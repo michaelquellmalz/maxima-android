@@ -59,4 +59,20 @@
         android:title="@string/pref_result_size"
         app:iconSpaceReserved="false"
         app:useSimpleSummaryProvider="true" />
+    <ListPreference
+        android:defaultValue="640"
+        android:entries="@array/plotSizeNames"
+        android:entryValues="@array/plotSizeValues"
+        android:key="plot_size"
+        android:title="@string/pref_plot_size"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
+    <ListPreference
+        android:defaultValue="auto"
+        android:entries="@array/manualBesideNames"
+        android:entryValues="@array/manualBesideValues"
+        android:key="manual_beside"
+        android:title="@string/pref_manual_beside"
+        app:iconSpaceReserved="false"
+        app:useSimpleSummaryProvider="true" />
 </PreferenceScreen>

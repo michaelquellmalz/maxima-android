@@ -31,6 +31,7 @@ import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
 import android.util.Log;
+import android.view.ActionMode;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -60,6 +61,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SearchView;
 import androidx.appcompat.widget.TooltipCompat;
@@ -68,6 +70,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.preference.PreferenceManager;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -85,6 +88,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private static final String PREF_TEMPLATE_NAMES = "template_argument_names";
     private static final String CONSOLE_URL = "file:///android_asset/console.html";
     private static final long SCRIPT_MAX_SIZE = 10_000_000L;
+    private static final int MENU_SELECTION_HELP = Menu.FIRST + 100;
 
     private WebView webview;
     private MultiAutoCompleteTextView editText;
@@ -100,13 +104,18 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     // plots of this session (SVG files in plots/), in the order shown
     private final List<File> plots = new ArrayList<>();
-    private static final int MAX_PLOT_FILES = 40;
+    // an animation has up to 100 (init.lisp, *moa-max-frames*)
+    private static final int MAX_PLOT_FILES = 120;
+
+    // the open question whether to load a package (onLoadQuestion)
+    private AlertDialog loadDialog;
 
     // manual pane (wide screens); its WebView is created when first opened
     private ManualView paneManual;
     private ExtraKeys extraKeys;
     private BracketCloser bracketCloser;
     private boolean showImeOnFocus;
+    private boolean keyboardShown; // the on-screen keyboard is open
 
     // manual examples ("Next example")
     private String[] exampleCommands;
@@ -134,7 +143,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         PreferenceManager.setDefaultValues(this, R.xml.preference, false);
         Platform.edgeToEdge(this);
         setContentView(R.layout.main);
-        Platform.setUpScreen(this);
+        Platform.setUpScreen(this, this::onKeyboard);
         updateTitle();
 
         deleteOldPlots(0);
@@ -184,7 +193,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                                 .putString("installStamp", installStamp()).apply();
                         startMaxima();
                     } else {
-                        new AlertDialog.Builder(this)
+                        new MaterialAlertDialogBuilder(this)
                                 .setTitle(R.string.installer_title)
                                 .setMessage(R.string.install_failure)
                                 .setPositiveButton(R.string.menu_debug_info,
@@ -338,7 +347,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
         Platform.edgeToEdge(this); // system bar icons for the new background
         setContentView(R.layout.main);
-        Platform.setUpScreen(this);
+        Platform.setUpScreen(this, this::onKeyboard);
         updateTitle();
         attachWorksheet();
         setUpInput();
@@ -370,7 +379,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         for (int i = 0; i < args.length; i++) {
             if (i > 0) sb.append(',');
             Object a = args[i];
-            sb.append(a instanceof Number || a instanceof Boolean
+            sb.append(a instanceof Number || a instanceof Boolean || a instanceof JSONArray
                     ? a.toString() : JSONObject.quote(String.valueOf(a)));
         }
         sb.append(')');
@@ -464,8 +473,39 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             if (item != null) insertTemplate(item.toString());
         });
 
+        // A function name selected in the input: "Manual" in the selection
+        // menu (Cut, Copy, …) opens its entry.
+        editText.setCustomSelectionActionModeCallback(new ActionMode.Callback() {
+            @Override
+            public boolean onCreateActionMode(ActionMode mode, Menu menu) {
+                menu.add(Menu.NONE, MENU_SELECTION_HELP, 0, R.string.menu_manual);
+                return true;
+            }
+
+            @Override
+            public boolean onPrepareActionMode(ActionMode mode, Menu menu) {
+                MenuItem help = menu.findItem(MENU_SELECTION_HELP);
+                if (help != null) help.setVisible(selectedName() != null);
+                return true;
+            }
+
+            @Override
+            public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                if (item.getItemId() != MENU_SELECTION_HELP) return false;
+                String name = selectedName();
+                mode.finish();
+                if (name != null) showHelp(name);
+                return true;
+            }
+
+            @Override
+            public void onDestroyActionMode(ActionMode mode) {
+            }
+        });
+
         enterB = findViewById(R.id.enterB);
         enterB.setOnClickListener(v -> submit());
+        TooltipCompat.setTooltipText(enterB, getString(R.string.enter));
         stopB = findViewById(R.id.stopB);
         stopB.setOnClickListener(v -> interruptMaxima());
 
@@ -587,7 +627,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     private static final java.util.regex.Pattern PLOT_CALL = java.util.regex.Pattern.compile(
             "(\\s*/\\*.*?\\*/)*\\s*(wx)?(plot2d|plot3d|draw|draw2d|draw3d|drawdf"
-                    + "|contour_plot|implicit_plot|julia|mandelbrot)\\s*\\(",
+                    + "|contour_plot|implicit_plot|julia|mandelbrot"
+                    + "|with_slider(_draw(3d)?)?|wxanimate(_draw(3d)?)?)\\s*\\(",
             java.util.regex.Pattern.DOTALL);
 
     /** The input after its last ";" or "$" (outside strings and comments). */
@@ -654,11 +695,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public void onText(String text) {
         if (!started) {
-            startupText.append(text);
-            // Messages about loading the start-up file and ECL modules.
-            text = text.replaceAll("(?m)^(;;; Loading .*|loadfile: loading .*init\\.lisp\\.?"
-                    + "|read and interpret .*init\\.lisp)\\n?", "");
-            if (text.isEmpty()) return;
+            startupText.append(text); // shown at the first prompt
+            return;
         }
         js("moa.text", text);
     }
@@ -676,9 +714,22 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     @Override
     public void onPrompt(String prompt) {
+        // a question left open (the computation was interrupted)
+        if (loadDialog != null) {
+            AlertDialog d = loadDialog;
+            loadDialog = null;
+            d.dismiss();
+        }
         if (!started) {
             started = true;
             writeStartupLog();
+            // The start-up message (init.lisp), in small print, without the
+            // messages about loading the start-up file and ECL modules. All
+            // at once: a line may come in two parts.
+            String text = startupText.toString().replaceAll(
+                    "(?m)^(;;; Loading .*|loadfile: loading .*init\\.lisp\\.?"
+                    + "|read and interpret .*init\\.lisp)\\n?", "");
+            if (!text.isEmpty()) js("moa.note", text);
         }
         js("moa.prompt", prompt);
         updateBusy();
@@ -696,11 +747,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 ? getString(R.string.error_stopped, String.valueOf(exitCode))
                 : getString(R.string.error_startup_exit, String.valueOf(exitCode),
                 tail(startupText.toString(), 1500));
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.startup_error_title)
                 .setMessage(msg)
-                .setPositiveButton(R.string.menu_restart, (d, w) -> restartMaxima())
-                .setNeutralButton(R.string.menu_debug_info, (d, w) -> copyDebugInfo(msg))
+                .setPositiveButton(R.string.dialog_restart, (d, w) -> restartMaxima())
+                .setNeutralButton(R.string.dialog_debug_info, (d, w) -> copyDebugInfo(msg))
                 .setNegativeButton(R.string.menu_quit, (d, w) -> finish())
                 .show();
     }
@@ -718,10 +769,10 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     }
 
     private void showStartupError(final String message) {
-        new AlertDialog.Builder(this)
+        new MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.startup_error_title)
                 .setMessage(message)
-                .setPositiveButton(R.string.menu_debug_info, (d, w) -> copyDebugInfo(message))
+                .setPositiveButton(R.string.dialog_debug_info, (d, w) -> copyDebugInfo(message))
                 .setNegativeButton(R.string.menu_quit, (d, w) -> finish())
                 .setCancelable(false)
                 .show();
@@ -741,6 +792,52 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         js("moa.plot", plots.size() - 1, dataUrl == null ? "" : dataUrl,
                 getString(R.string.plot_too_large), getString(R.string.plot_removed));
         deleteOldPlots(MAX_PLOT_FILES);
+    }
+
+    /** An animation (with_slider_draw, ...): its frames with a slider. */
+    @Override
+    public void onAnimation(String variable, double fps, List<String> values,
+                            List<File> svgs, List<String> dataUrls) {
+        int first = plots.size();
+        plots.addAll(svgs);
+        JSONArray urls = new JSONArray();
+        for (String u : dataUrls) urls.put(u == null ? "" : u);
+        js("moa.animation", first, urls, new JSONArray(values), variable, fps,
+                getString(R.string.plot_too_large), getString(R.string.plot_removed),
+                getString(R.string.anim_play), getString(R.string.anim_pause));
+        deleteOldPlots(MAX_PLOT_FILES);
+    }
+
+    /**
+     * The command calls a function of a package that Maxima has not loaded
+     * (init.lisp): load it? Maxima waits for the answer, then runs the
+     * command.
+     */
+    @Override
+    public void onLoadQuestion(String function, String pkg) {
+        if (session == null) return;
+        final MaximaSession asked = session;
+        final boolean[] answered = {false};
+        java.util.function.Consumer<Boolean> answer = load -> {
+            if (answered[0]) return;
+            answered[0] = true;
+            loadDialog = null;
+            if (load) {
+                js("moa.note", "load(" + pkg + ")\n");
+                // so that the exported .wxm file works in wxMaxima too
+                sessionInputs.add(Math.max(0, sessionInputs.size() - 1), "load(" + pkg + ")$");
+            }
+            asked.answerLoad(load);
+        };
+        loadDialog = new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.load_package_title, pkg))
+                .setMessage(function.equals(pkg)
+                        ? getString(R.string.load_package_message_same, pkg)
+                        : getString(R.string.load_package_message, function, pkg))
+                .setPositiveButton(R.string.load_package_yes, (d, w) -> answer.accept(true))
+                .setNegativeButton(R.string.load_package_no, (d, w) -> answer.accept(false))
+                .setOnCancelListener(d -> answer.accept(false))
+                .show();
     }
 
     /**
@@ -986,7 +1083,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     private void loadScript(Uri uri) {
         String name = displayName(uri);
         if (name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".wxmx")) {
-            new AlertDialog.Builder(this)
+            new MaterialAlertDialogBuilder(this)
                     .setMessage(R.string.wxmx_not_supported)
                     .setPositiveButton(android.R.string.ok, null)
                     .show();
@@ -1101,16 +1198,50 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         editText.setTextSize(intPref(p, "fontSize1", 18));
         editText.setThreshold(p.getBoolean("auto_completion_check_box_pref", true) ? 2 : 1000);
         bracketCloser.setEnabled(p.getBoolean("auto_close_brackets", true));
-        LinearLayout keys = findViewById(R.id.extraKeys);
-        keys.setVisibility(p.getBoolean("extra_keys", true) ? View.VISIBLE : View.GONE);
+        updateExtraKeys();
+        // the manual pane is closed if the setting no longer puts it here
+        if (isPaneOpen() && !isWide()) closeManualPane();
+    }
+
+    /** Called when the on-screen keyboard opens or closes. */
+    private void onKeyboard(boolean shown) {
+        keyboardShown = shown;
+        updateExtraKeys();
+        // On screens of little height (phones in landscape) the keyboard
+        // leaves no room for the worksheet: no app bar while it is open.
+        View toolbar = findViewById(R.id.toolbar);
+        int visibility = shown && getResources().getConfiguration().screenHeightDp < 480
+                ? View.GONE : View.VISIBLE;
+        if (toolbar != null && toolbar.getVisibility() != visibility) {
+            toolbar.setVisibility(visibility);
+            // status bar icons: light on the app bar, dark on a light worksheet
+            new androidx.core.view.WindowInsetsControllerCompat(getWindow(), getWindow().getDecorView())
+                    .setAppearanceLightStatusBars(visibility == View.GONE && !isDark());
+        }
+    }
+
+    /**
+     * The extra keys are shown while typing: when the on-screen keyboard is
+     * open, or always with a hardware keyboard (which never opens it).
+     */
+    private void updateExtraKeys() {
+        View keys = findViewById(R.id.extraKeys);
+        if (keys == null) return;
+        boolean hardware = getResources().getConfiguration().hardKeyboardHidden
+                == Configuration.HARDKEYBOARDHIDDEN_NO;
+        boolean show = prefs().getBoolean("extra_keys", true) && (keyboardShown || hardware);
+        int visibility = show ? View.VISIBLE : View.GONE;
+        if (keys.getVisibility() != visibility) keys.setVisibility(visibility);
     }
 
     private void applyDisplayPreferences() {
-        int size = intPref(prefs(), "fontSize2", 18);
+        SharedPreferences p = prefs();
+        int size = intPref(p, "fontSize2", 18);
         // Formulas look larger than plain text of the same size (TeX fonts),
         // so they get a smaller size than the setting's number.
         js("moa.setMathSize", Math.max(10, Math.round(size * 0.85f)));
         js("moa.setTextSize", Math.max(10, Math.round(size * 0.85f)));
+        js("moa.setPlotWidth", intPref(p, "plot_size", 640));
     }
 
     // ------------------------------------------------------------ menu
@@ -1118,8 +1249,10 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu, menu);
-        // Manual and Settings: icon with a small label underneath
-        boolean labels = getResources().getConfiguration().screenWidthDp >= 340;
+        // Templates, Manual and Settings: icon with a small label underneath,
+        // not on narrow screens nor in the low app bar of phones in landscape
+        Configuration conf = getResources().getConfiguration();
+        boolean labels = conf.screenWidthDp >= 340 && conf.screenHeightDp >= 480;
         for (int id : new int[]{R.id.templates, R.id.man, R.id.preference}) {
             final MenuItem item = menu.findItem(id);
             View v = item.getActionView();
@@ -1187,9 +1320,9 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         } else if (id == R.id.interrupt) {
             interruptMaxima();
         } else if (id == R.id.restart) {
-            new AlertDialog.Builder(this)
+            new MaterialAlertDialogBuilder(this)
                     .setMessage(R.string.confirm_restart)
-                    .setPositiveButton(R.string.menu_restart, (d, w) -> restartMaxima())
+                    .setPositiveButton(R.string.dialog_restart, (d, w) -> restartMaxima())
                     .setNegativeButton(android.R.string.cancel, null)
                     .show();
         } else if (id == R.id.debuginfo) {
@@ -1208,13 +1341,22 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     // ------------------------------------------------------------ manual
 
     /**
-     * The manual is shown next to the worksheet if the window is wide enough
+     * The manual is shown next to the worksheet, or else in ManualActivity.
+     * Setting "manual_beside": auto (default) when the window is large enough
      * (tablets, large foldables, desktop windows; not phones in landscape,
-     * which are too low), otherwise in ManualActivity.
+     * which are too low); wide when it is at least 600 dp wide (also phones
+     * in landscape); never.
      */
     private boolean isWide() {
         Configuration c = getResources().getConfiguration();
-        return c.screenWidthDp >= 840 && c.screenHeightDp >= 480;
+        switch (prefs().getString("manual_beside", "auto")) {
+            case "never":
+                return false;
+            case "wide":
+                return c.screenWidthDp >= 600;
+            default:
+                return c.screenWidthDp >= 840 && c.screenHeightDp >= 480;
+        }
     }
 
     /** (Re)builds the extra keys for the width of the worksheet column. */
@@ -1297,6 +1439,16 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         focusInput();
     }
 
+    /** The name selected in the input if the manual has an entry for it, else null. */
+    private String selectedName() {
+        int start = Math.min(editText.getSelectionStart(), editText.getSelectionEnd());
+        int end = Math.max(editText.getSelectionStart(), editText.getSelectionEnd());
+        if (start < 0 || end <= start) return null;
+        String name = editText.getText().subSequence(start, end).toString().trim();
+        if (!name.matches("[%A-Za-z_][%A-Za-z_0-9]*")) return null;
+        return ManualView.hasHelp(this, name) ? name : null;
+    }
+
     /** Opens the manual at a function or variable. */
     private void showHelp(String name) {
         if (ManualView.manualUrl(this) == null) {
@@ -1324,6 +1476,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         updateTitle();
         invalidateOptionsMenu(); // labels under the app bar icons
         buildKeys();             // more keys fit in the first row when wide
+        updateExtraKeys();       // a hardware keyboard attached or removed
     }
 
     @Override

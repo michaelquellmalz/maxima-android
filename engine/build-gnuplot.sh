@@ -82,8 +82,10 @@ rm -f "$OUT/assets/gnuplot-js.zip"
 
 # gnuplot's setuid(getuid()) at start is punished by Android's seccomp
 # filter for apps ("Bad system call"), and its tmpfile() cannot write in an
-# app. Instead of changing gnuplot, a small library loaded before it
-# (LD_PRELOAD) replaces these two functions.
+# app. Instead of changing gnuplot, a small library replaces these two
+# functions: it is the first library gnuplot needs, so its functions come
+# before the C library's. (Not LD_PRELOAD, which the ARM translation of
+# x86_64 Chromebooks and emulators applies to its own x86_64 program.)
 rm -f "$OUT/jniLibs/$ABI/libgnuplot-setuid.so"
 SHIM="$OUT/jniLibs/$ABI/libgnuplot-preload.so"
 "$TC/bin/${TRIPLE}${API}-clang" -O2 -fPIC -shared \
@@ -94,6 +96,13 @@ for f in setuid tmpfile; do
   "$TC/bin/llvm-nm" -D --defined-only "$SHIM" | grep -q " T $f\$" \
     || die "libgnuplot-preload.so does not define $f"
 done
+GP="$OUT/jniLibs/$ABI/libgnuplot.so"
+patchelf --add-needed libgnuplot-preload.so "$GP"
+# found next to gnuplot (the app's LD_LIBRARY_PATH is not used under the
+# ARM translation either)
+patchelf --set-rpath '$ORIGIN' "$GP"
+[ "$(patchelf --print-needed "$GP" | head -n 1)" = libgnuplot-preload.so ] \
+  || die "libgnuplot-preload.so is not the first library gnuplot needs"
 
 mkdir -p "$OUT/assets/licenses/gnuplot"
 cp "$WORK/src/gnuplot-$GNUPLOT_VERSION/Copyright" "$OUT/assets/licenses/gnuplot/Copyright.txt"

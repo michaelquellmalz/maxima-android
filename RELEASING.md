@@ -25,6 +25,14 @@ Test builds and release builds are signed with different keys. Android
 does not install one over the other: to switch, uninstall the app first.
 Uninstalling deletes the command history and settings.
 
+## Updating Maxima
+
+After changing `maximaVersion` in `gradle.properties`, run
+`engine/make-package-index.sh` with a Maxima of the new version built for
+the computer and the new manual (see the script). It rewrites
+`app/src/main/assets/package-index.txt`, which tells the app which share
+package to offer when a command calls a function Maxima has not loaded.
+
 ## Making a release
 
 1. In `app/build.gradle`, set `versionCode` and `versionName`.

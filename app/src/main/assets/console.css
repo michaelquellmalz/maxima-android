@@ -20,6 +20,11 @@ body {
 .prompt {
   color: #b00;
 }
+.note {
+  color: #5f6368;
+  font-family: sans-serif;
+  font-size: 0.8em;
+}
 .input {
   color: #00c;
   font-weight: bold;
@@ -67,7 +72,7 @@ html.dark, html.dark body { background: #121212; color: #e3e3e3; }
 html.dark .prompt, html.dark .result .label { color: #ff8a80; }
 html.dark .input { color: #8ab4ff; }
 html.dark .input:active, html.dark .result:active, html.dark .result.selected { background: #2a3550; }
-html.dark .long { color: #9aa0a6; }
+html.dark .long, html.dark .note { color: #9aa0a6; }
 html.dark { color-scheme: dark; }
 .plot {
   margin: 6px 0;
@@ -77,12 +82,49 @@ html.dark { color-scheme: dark; }
 .plot img {
   display: block;
   width: 100%;
-  max-width: 640px;
+  /* the width of the setting (console.js setPlotWidth), and at most as high
+     as the worksheet less about two lines: the command above, a line below
+     (--sheet-height and --aspect come from console.js) */
+  max-width: min(var(--plot-width, 640px),
+                 max(8em, calc(var(--sheet-height, 100vh) - 4.5em)) * var(--aspect, 1.25));
   height: auto;
   background: #fff; /* gnuplot's SVG may leave the background open */
   border-radius: 4px;
 }
 html.dark .plot img { background: #121212; }
+/* animations (with_slider, ...): the picture with a bar below it, as wide as
+   a plot that leaves room for the bar */
+.anim-box {
+  max-width: min(var(--plot-width, 640px),
+                 max(8em, calc(var(--sheet-height, 100vh) - 8em)) * var(--aspect, 1.25));
+}
+.anim-box img { max-width: 100%; }
+.plot.anim { cursor: default; }
+.anim-box img { cursor: pointer; }
+.anim-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  font-family: sans-serif;
+}
+.anim-bar input { flex: 1; min-width: 0; accent-color: #1b5bc6; }
+.anim-play {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background: #d9e2ff;
+  fill: #001a43;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.anim-value { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.dark .anim-bar input { accent-color: #afc6ff; }
+html.dark .anim-play { background: #00429a; fill: #d9e2ff; }
 .plot.placeholder {
   padding: 2em 1em;
   border: 1px dashed #888;

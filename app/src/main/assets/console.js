@@ -99,16 +99,94 @@
   // Plots in the worksheet: their original (light) SVG data URL; in the
   // dark theme the image shows a copy with dark colours (plot-dark.js).
   var dark = false;
-  var plotImages = [];       // {img, light, removed}, oldest first
+  // {img, light, removed}, oldest first; an animation also has frames
+  // (their light URLs, light is the one shown), dark (copies made so far),
+  // size, div and stop
+  var plotImages = [];
   // Plot images kept in the page at most (characters of their data URLs);
   // beyond that the oldest are replaced by a note (tap opens the plot).
   var PLOT_BUDGET = 12000000;
 
   function showPlotImage(p) {
     var url = p.light;
-    if (dark && window.moaDarkPlotUrl) url = window.moaDarkPlotUrl(url);
+    if (dark && window.moaDarkPlotUrl) {
+      if (p.frames) {
+        url = p.dark[p.cur] || (p.dark[p.cur] = window.moaDarkPlotUrl(url));
+      } else {
+        url = window.moaDarkPlotUrl(url);
+      }
+    }
     p.img.src = url;
   }
+
+  // A plot is at most as high as the worksheet with the keyboard hidden,
+  // less room for its command above and a line below (console.css). The
+  // keyboard makes the page lower, so the largest height seen at the
+  // current width counts.
+  var viewWidth = 0, viewHeight = 0;
+  function updateViewHeight() {
+    if (window.innerWidth !== viewWidth) {
+      viewWidth = window.innerWidth;
+      viewHeight = 0;
+    }
+    if (window.innerHeight > viewHeight) {
+      viewHeight = window.innerHeight;
+      document.documentElement.style.setProperty('--sheet-height', viewHeight + 'px');
+    }
+  }
+  window.addEventListener('resize', updateViewHeight);
+  updateViewHeight();
+
+  // Copying a selection of the worksheet (long-press, then drag the
+  // handles over several commands and results): commands and other text as
+  // selected, results as their label and one-line input form, e.g.
+  // "(%o2) x^3/3" (selected formulas would give their glyphs), plots left
+  // out. So the copy can be pasted into Maxima or a text file.
+  document.addEventListener('copy', function (e) {
+    var sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount || !e.clipboardData) return;
+    var range = sel.getRangeAt(0), parent = sheet();
+    if (!parent.contains(range.commonAncestorContainer)
+        && !range.commonAncestorContainer.contains(parent)) return;
+    var out = '';
+    for (var n = parent.firstChild; n; n = n.nextSibling) {
+      if (!range.intersectsNode(n)) continue;
+      if (n.moaCopy !== undefined) {
+        if (out && !/\n$/.test(out)) out += '\n';
+        out += n.moaCopy + '\n';
+      } else if (n.nodeType === 1 && (n.classList.contains('plot')
+          || n.classList.contains('trimmed'))) {
+        continue;
+      } else {
+        // the selected part of this text or command
+        var part = document.createRange();
+        part.selectNodeContents(n);
+        if (range.compareBoundaryPoints(Range.START_TO_START, part) > 0) {
+          part.setStart(range.startContainer, range.startOffset);
+        }
+        if (range.compareBoundaryPoints(Range.END_TO_END, part) < 0) {
+          part.setEnd(range.endContainer, range.endOffset);
+        }
+        out += part.toString();
+      }
+    }
+    // no empty lines where plots were left out
+    e.clipboardData.setData('text/plain', out.replace(/\n{2,}/g, '\n').replace(/\n+$/, '\n'));
+    e.preventDefault();
+  });
+
+  // The view stays at the end, unless the user scrolled away from it, when
+  // the window changes size (keyboard, rotation, split screen, theme) or
+  // the page grows later (formulas typeset, plots loaded).
+  var stickToEnd = true;
+  window.addEventListener('scroll', function () { stickToEnd = nearBottom(); });
+  function keepEnd() {
+    if (stickToEnd) scrollToEnd();
+  }
+  window.addEventListener('resize', keepEnd);
+  document.addEventListener('DOMContentLoaded', function () {
+    if (window.ResizeObserver) new ResizeObserver(keepEnd).observe(document.body);
+  });
 
   function forgetRemovedPlots() {
     plotImages = plotImages.filter(function (p) { return p.img.isConnected; });
@@ -116,13 +194,14 @@
 
   function limitPlots() {
     var total = 0;
-    plotImages.forEach(function (p) { total += p.light.length; });
+    plotImages.forEach(function (p) { total += p.size || p.light.length; });
     while (total > PLOT_BUDGET && plotImages.length > 1) {
       var p = plotImages.shift();
-      total -= p.light.length;
-      var div = p.img.parentNode;
+      total -= p.size || p.light.length;
+      if (p.stop) p.stop();
+      var div = p.div || p.img.parentNode;
       if (div) {
-        div.removeChild(p.img);
+        p.img.remove();
         div.className += ' placeholder';
         div.textContent = p.removed;
       }
@@ -213,6 +292,11 @@
       });
     },
 
+    /** Text in small print: Maxima's start-up message. */
+    note: function (s) {
+      appending(function () { appendText(s, 'note'); });
+    },
+
     /** The input prompt, e.g. "(%i3) ". */
     prompt: function (s) {
       appending(function () { appendText(s, 'prompt'); });
@@ -246,6 +330,8 @@
         var b = bridge();
         if (b) b.resultTapped(index);
       });
+      // copied in Maxima's input form when it is part of a selection
+      div.moaCopy = (label ? '(' + label + ') ' : '') + (text || tex);
       var r = { tex: tex, text: text, label: label, session: sessionNo, el: div };
       results.push(r);
       var long = tex.length > LONG_TEX;
@@ -273,6 +359,10 @@
         img.alt = 'plot';
         img.onload = function () {
           img.onload = null;
+          // its aspect ratio limits its width when the height is limited
+          if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+            img.style.setProperty('--aspect', img.naturalWidth / img.naturalHeight);
+          }
           if (nearBottom()) scrollToEnd();
         };
         plotImages.push({ img: img, light: dataUrl, removed: removed || tooLarge });
@@ -286,6 +376,108 @@
         var b = bridge();
         if (b) b.plotTapped(n);
       });
+      appending(function () {
+        endLine();
+        sheet().appendChild(div);
+      });
+      limitPlots();
+    },
+
+    /**
+     * An animation (with_slider, with_slider_draw, ...): plots n, n+1, ...
+     * as data: URLs ("" if one is too large), one for each value of the
+     * variable, shown one at a time with a slider and a play button
+     * (fps pictures a second). Tapping the picture opens the one shown.
+     */
+    animation: function (n, dataUrls, values, variable, fps, tooLarge, removed,
+                         playLabel, pauseLabel) {
+      var div = document.createElement('div');
+      div.className = 'plot anim';
+      if (dataUrls.indexOf('') >= 0) {
+        div.className += ' placeholder';
+        div.textContent = tooLarge;
+        div.addEventListener('click', function () {
+          var b = bridge();
+          if (b) b.plotTapped(n);
+        });
+        appending(function () {
+          endLine();
+          sheet().appendChild(div);
+        });
+        return;
+      }
+      var box = document.createElement('div');
+      box.className = 'anim-box';
+      var img = document.createElement('img');
+      img.alt = 'animation';
+      var size = 0;
+      dataUrls.forEach(function (u) { size += u.length; });
+      var p = { img: img, light: dataUrls[0], frames: dataUrls, dark: [], cur: 0,
+                size: size, div: div, removed: removed };
+      img.onload = function () {
+        img.onload = null;
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          box.style.setProperty('--aspect', img.naturalWidth / img.naturalHeight);
+        }
+        if (nearBottom()) scrollToEnd();
+      };
+      // the picture, or the note once it was taken out (limitPlots)
+      div.addEventListener('click', function (e) {
+        if (e.target !== img && !div.classList.contains('placeholder')) return;
+        var b = bridge();
+        if (b) b.plotTapped(n + p.cur);
+      });
+      box.appendChild(img);
+
+      var bar = document.createElement('div');
+      bar.className = 'anim-bar';
+      var play = document.createElement('button');
+      play.className = 'anim-play';
+      var slider = document.createElement('input');
+      slider.type = 'range';
+      slider.min = 0;
+      slider.max = dataUrls.length - 1;
+      slider.step = 1;
+      slider.value = 0;
+      var value = document.createElement('span');
+      value.className = 'anim-value';
+      bar.appendChild(play);
+      bar.appendChild(slider);
+      bar.appendChild(value);
+      box.appendChild(bar);
+      div.appendChild(box);
+
+      var PLAY = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M8 5v14l11-7z"/></svg>';
+      var PAUSE = '<svg viewBox="0 0 24 24" width="24" height="24">'
+          + '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>';
+      var timer = null;
+      function show(i) {
+        p.cur = i;
+        p.light = dataUrls[i];
+        slider.value = i;
+        value.textContent = variable + ' = ' + values[i];
+        if (p.img.parentNode) showPlotImage(p);
+      }
+      function setPlaying(on) {
+        if (timer) { clearInterval(timer); timer = null; }
+        if (on) {
+          timer = setInterval(function () {
+            show((p.cur + 1) % dataUrls.length);
+          }, 1000 / (fps > 0 ? fps : 2));
+        }
+        play.innerHTML = on ? PAUSE : PLAY;
+        play.title = on ? pauseLabel : playLabel;
+        play.setAttribute('aria-label', play.title);
+      }
+      p.stop = function () { setPlaying(false); };
+      play.addEventListener('click', function () { setPlaying(!timer); });
+      slider.addEventListener('input', function () {
+        setPlaying(false);
+        show(+slider.value);
+      });
+      setPlaying(false);
+      plotImages.push(p);
+      show(0);
       appending(function () {
         endLine();
         sheet().appendChild(div);
@@ -323,6 +515,11 @@
 
     setTextSize: function (px) {
       document.body.style.fontSize = px + 'px';
+    },
+
+    /** Largest width of plots in the worksheet (px); 0: the full width. */
+    setPlotWidth: function (px) {
+      document.documentElement.style.setProperty('--plot-width', px > 0 ? px + 'px' : '100%');
     },
 
     scrollToEnd: scrollToEnd,

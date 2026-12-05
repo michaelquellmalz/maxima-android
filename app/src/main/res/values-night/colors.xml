@@ -8,4 +8,27 @@
     <color name="divider">#3C4043</color>
     <color name="key_toggle">#2B3340</color>
     <color name="key_toggle_border">#7D8590</color>
+
+    <!-- Material 3 colour scheme (dark) -->
+    <color name="m3_primary">#AFC6FF</color>
+    <color name="m3_on_primary">#002D6C</color>
+    <color name="m3_primary_container">#00429A</color>
+    <color name="m3_on_primary_container">#D9E2FF</color>
+    <color name="m3_secondary">#BFC6DC</color>
+    <color name="m3_on_secondary">#293041</color>
+    <color name="m3_secondary_container">#3F4759</color>
+    <color name="m3_on_secondary_container">#DBE2F9</color>
+    <color name="m3_surface">#121318</color>
+    <color name="m3_on_surface">#E3E2E7</color>
+    <color name="m3_surface_variant">#44474F</color>
+    <color name="m3_on_surface_variant">#C5C6D0</color>
+    <color name="m3_outline">#8F9099</color>
+    <color name="m3_outline_variant">#44474F</color>
+    <color name="m3_surface_bright">#38393F</color>
+    <color name="m3_surface_dim">#121318</color>
+    <color name="m3_surface_container_lowest">#0D0E13</color>
+    <color name="m3_surface_container_low">#1A1B21</color>
+    <color name="m3_surface_container">#1E1F25</color>
+    <color name="m3_surface_container_high">#292A2F</color>
+    <color name="m3_surface_container_highest">#34343A</color>
 </resources>

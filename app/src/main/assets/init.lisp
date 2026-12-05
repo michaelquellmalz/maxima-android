@@ -40,6 +40,15 @@
   `(handler-case (progn ,@body)
      (error (e) (format t "~&MoA init warning: ~A~%" e))))
 
+;;; A shorter start-up message than Maxima's five lines, for small screens
+;;; (the app shows it in small print). It keeps what Maxima's says about
+;;; its licence, adds that there is no warranty and where to read the
+;;; licences (the About page), and keeps the dedication.
+(defun maxima::maxima-banner ()
+  (format t "~&Maxima ~A, ECL ~A~%" maxima::*autoconf-version* (lisp-implementation-version))
+  (format t "Free software under the GNU GPL, with no warranty: see About.~%")
+  (format t "Dedicated to the memory of William Schelter.~%"))
+
 ;;; Let the app find this process (to interrupt a computation).
 (moa-try
   (with-open-file (s "@FILESDIR@/maxima.pid" :direction :output
@@ -98,6 +107,9 @@
 ;;; the app, which shows it in the worksheet.
 (defvar *moa-plot-file* "@FILESDIR@/maxout.svg")
 (defvar *moa-plot-count* 0)
+;;; While the frames of an animation are made (moa-animate), their files are
+;;; collected here instead of being announced one by one.
+(defvar *moa-collected-plots* nil)
 (defun moa-take-plot ()
   (let ((f (probe-file *moa-plot-file*)))
     (when f
@@ -105,8 +117,11 @@
                           (si:getpid) (incf *moa-plot-count*))))
         (ensure-directories-exist dest)
         (rename-file f dest)
-        (format t "~C~A~C" (code-char 6) dest (code-char 3))
-        (finish-output)))))
+        (if *moa-collected-plots*
+            (push dest (car *moa-collected-plots*))
+            (progn
+              (format t "~C~A~C" (code-char 6) dest (code-char 3))
+              (finish-output)))))))
 
 ;;; Android has no /bin/sh. Maxima runs gnuplot (and system()) through a
 ;;; shell, so use Android's.
@@ -138,6 +153,84 @@
                        it cannot be compiled on the phone."
                       name)
               (funcall *moa-maxima-load* filename)))))
+
+;;; Functions of share packages that Maxima does not load by itself, such as
+;;; simplify_sum: before a command that calls one runs, the app asks whether
+;;; to load its package. package-index.txt (written by
+;;; engine/make-package-index.sh, copied here by the app) lists them:
+;;; Lisp symbol name TAB package. The question is U+0007 name U+001F
+;;; package U+0003; the app answers by creating the file moa-load-answer
+;;; with y or n (not on standard input, which may already hold the next
+;;; commands).
+(defvar *moa-package-index* nil)
+(defvar *moa-load-declined* nil)   ; functions whose package was not wanted
+(defvar *moa-load-answer* "@FILESDIR@/moa-load-answer")
+
+(defun moa-package-index ()
+  (or *moa-package-index*
+      (let ((h (make-hash-table :test #'eq)))
+        (moa-try
+          (with-open-file (in "@FILESDIR@/package-index.txt")
+            (loop for line = (read-line in nil) while line do
+              (let ((tab (position #\Tab line)))
+                (when tab
+                  (setf (gethash (intern (subseq line 0 tab) :maxima) h)
+                        (subseq line (1+ tab))))))))
+        (setq *moa-package-index* h))))
+
+;;; A function Maxima knows (the same test as engine/make-package-index.sh).
+(defun moa-defined-p (s)
+  (or (fboundp s) (mfboundp s) (get s 'autoload) (get s 'operators)
+      (get s 'mfexpr*) (get s 'alias)))
+
+;;; (function . package) for each function of a package not loaded that
+;;; the input calls. Nothing if the input loads a package itself; the
+;;; function being defined (f(x) := ...) and quoted calls do not count.
+(defun moa-missing-packages (form)
+  (let ((index (moa-package-index)) (found nil))
+    (labels ((walk (x)
+               (when (and (consp x) (consp (car x)))
+                 (let ((op (caar x)) (args (cdr x)))
+                   (when (eq op '$load) (return-from moa-missing-packages nil))
+                   (when (member op '(mdefine mdefmacro)) (setq args (cdr args)))
+                   (unless (eq op 'mquote)
+                     (let ((pkg (and (symbolp op) (gethash op index))))
+                       (when (and pkg (not (moa-defined-p op))
+                                  (not (member op *moa-load-declined*))
+                                  (not (rassoc pkg found :test #'equal)))
+                         (push (cons op pkg) found)))
+                     (when (listp (cdr (last args))) ; not a dotted list
+                       (mapc #'walk args)))))))
+      (walk form))
+    (nreverse found)))
+
+(defun moa-ask-load (name pkg)
+  (ignore-errors (delete-file *moa-load-answer*))
+  (format t "~C~A~C~A~C" (code-char 7) (moa-strip-controls ($sconcat name))
+          (code-char 31) pkg (code-char 3))
+  (finish-output)
+  (loop
+    (let ((a (ignore-errors
+              (with-open-file (in *moa-load-answer*) (read-line in nil "")))))
+      (when a
+        (ignore-errors (delete-file *moa-load-answer*))
+        (return (string= (string-trim " " a) "y"))))
+    (sleep 0.1)))
+
+(defun moa-offer-packages (form)
+  (dolist (f (ignore-errors (moa-missing-packages form)))
+    (unless (moa-defined-p (car f))   ; an earlier package may have defined it
+      (if (moa-ask-load (car f) (cdr f))
+          (let (($loadprint nil))
+            (declare (special $loadprint))
+            ($load (cdr f)))
+          (push (car f) *moa-load-declined*)))))
+
+(let ((eval (symbol-function 'toplevel-macsyma-eval)))
+  (setf (symbol-function 'toplevel-macsyma-eval)
+        #'(lambda (x)
+            (moa-offer-packages x)
+            (funcall eval x))))
 
 ;;; describe(cmd) / ? cmd: the info files are not installed; ask the app
 ;;; to open the manual at cmd instead (U+0005 name U+0003, see the header).
@@ -194,6 +287,15 @@
 (defun tex-char (x)
   (moa-tex-text (string x)))
 
+;;; Matrices: Maxima writes \ifx\endpmatrix\undefined\pmatrix{...}\else
+;;; \begin{pmatrix}...\fi, to suit both plain TeX and LaTeX; MathJax has no
+;;; \ifx and showed a bar instead. Plain LaTeX rows instead.
+(defun tex-matrix (x l r)
+  (append l '("\\begin{pmatrix}")
+          (mapcan #'(lambda (y) (tex-list (cdr y) nil (list "\\\\ ") "&"))
+                  (cdr x))
+          '("\\end{pmatrix}") r))
+
 ;;; Products: Maxima separates all factors with a thin space, so 2*3^(3/2)
 ;;; looks like 23^(3/2) and 27*5^x like 275^x. Put a centred dot before a
 ;;; factor that starts with a digit (a number, or a number to a power that
@@ -219,6 +321,51 @@
 
 (defprop mtimes moa-tex-mtimes tex)
 
+;;; Subscripts as in wxMaxima (wxsubscripts). Maxima itself writes x_1 and
+;;; x1 as x with subscript 1. With wxsubscripts true (the default) also a
+;;; letter or Greek letter followed by _ and letters or digits gets a
+;;; subscript: x_a, v_max, alpha_i, T_0. With wxsubscripts all every name
+;;; with an underscore does (the part after the first _), with false only
+;;; Maxima's own. wxdeclare_subscripted(name) makes one name subscripted
+;;; whatever wxsubscripts says, wxdeclare_subscripted(name, false) never.
+(defmvar $wxsubscripts t)
+(defmfun $wxdeclare_subscripted (name &optional (on t))
+  (setf (get name 'moa-subscripted) (if on t '$no))
+  '$done)
+
+(defun moa-texword (part)
+  ;; \alpha for "alpha": the TeX word Maxima has for a name, if any
+  (let ((s (find-symbol (maybe-invert-string-case (concatenate 'string "$" part))
+                        :maxima)))
+    (and s (get s 'texword))))
+
+(defun moa-tex-name-part (part)
+  ;; a Greek letter, a letter, digits, or a longer name in italics
+  (cond ((moa-texword part))
+        ((or (= (length part) 1) (every #'digit-char-p part)) part)
+        (t (concatenate 'string "{\\it " (quote-chars part "_") "}"))))
+
+(defun moa-tex-subscripted (sym)
+  (let* ((decl (get sym 'moa-subscripted))
+         (mode (cond ((eq decl t) '$all) ((eq decl '$no) nil) (t $wxsubscripts)))
+         (name ($sconcat sym))
+         (pos (and mode (position #\_ name))))
+    (when (and pos (plusp pos) (< pos (1- (length name))))
+      (let ((base (subseq name 0 pos)) (sub (subseq name (1+ pos))))
+        (when (or (eq mode '$all)
+                  (and (eq mode t)
+                       (every #'alphanumericp sub)
+                       (not (every #'digit-char-p sub)) ; Maxima does those
+                       (every #'alpha-char-p base)
+                       (or (= (length base) 1) (moa-texword base))))
+          (concatenate 'string "{" (moa-tex-name-part base) "}_{"
+                       (moa-tex-name-part sub) "}"))))))
+
+(defvar *moa-tex-stripdollar* (symbol-function 'tex-stripdollar))
+(defun tex-stripdollar (sym)
+  (or (ignore-errors (moa-tex-subscripted sym))
+      (funcall *moa-tex-stripdollar* sym)))
+
 ;;; One-line input form of an expression, used for "copy as input".
 (defun moa-input-form (expr)
   (let (($stringdisp t))
@@ -228,7 +375,7 @@
 (defun moa-strip-controls (s)
   ;; the protocol characters must not appear inside a field
   (substitute-if #\space
-                 #'(lambda (c) (member (char-code c) '(2 3 4 5 6 31)))
+                 #'(lambda (c) (member (char-code c) '(2 3 4 5 6 7 14 30 31)))
                  s))
 
 ;;; Results are sent to the app as TeX (see the header of this file).
@@ -299,15 +446,11 @@
 ;;; file_name; such plots are only saved, not shown.)
 (defvar *moa-svg-term*
   "set term svg size 560,420 font \",15\" enhanced background rgb \"white\"")
-;;; gnuplot is started with libgnuplot-preload.so loaded first (passed in
-;;; MOA_GNUPLOT_PRELOAD): it replaces setuid and tmpfile, which do not
-;;; work in an app (see engine/gnuplot-preload.c).
+;;; (gnuplot loads libgnuplot-preload.so first, which replaces setuid and
+;;; tmpfile: they do not work in an app; see engine/gnuplot-preload.c.)
 (moa-try
-  (let ((gp (si:getenv "MOA_GNUPLOT"))
-        (pre (si:getenv "MOA_GNUPLOT_PRELOAD")))
-    (when gp
-      (setq $gnuplot_command
-            (if pre (format nil "LD_PRELOAD=~a ~a" pre gp) gp))))
+  (let ((gp (si:getenv "MOA_GNUPLOT")))
+    (when gp (setq $gnuplot_command gp)))
   ($set_plot_option '((mlist) $plot_format $gnuplot))
   ($set_plot_option '((mlist) $svg_file "@FILESDIR@/maxout.svg"))
   ($set_plot_option `((mlist) $gnuplot_svg_term_command ,*moa-svg-term*)))
@@ -332,7 +475,7 @@
                    "wxdraw2d([a]):=apply(draw2d,a)"
                    "wxdraw3d([a]):=apply(draw3d,a)"
                    "wximplicit_plot([a]):=apply(implicit_plot,a)"
-                   "wxcontour_plot([a]):=apply(contour_plot,a)"))
+                   "wxcontour_plot(e,[a]):=apply(plot2d,cons([contour,e],a))"))
       (meval ($parse_string def))))
 )
 
@@ -356,6 +499,58 @@
                   (if (and (moa-worksheet-plot-p r) (> *moa-plot-count* before))
                       '$done
                       r)))))))
+
+;;; Animations with a slider, as in wxMaxima:
+;;;   with_slider(a, values, plot2d arguments...)       (also wxanimate)
+;;;   with_slider_draw(a, values, draw2d arguments...)  (also wxanimate_draw)
+;;;   with_slider_draw3d(a, values, draw3d arguments...)(also wxanimate_draw3d)
+;;; make one plot for each value of a and show them in the worksheet as one
+;;; picture with a slider and a play button (wxanimate_framerate pictures a
+;;; second). Sent to the app as U+000E variable U+001F frame rate, then
+;;; U+001F value U+001F file for each picture, and U+0003.
+(defmvar $wxanimate_framerate 2)
+(defvar *moa-max-frames* 100)
+
+(defun moa-animate (plotter name args)
+  (unless (>= (length args) 3)
+    (merror "~M: expected a variable, a list of values and the arguments of ~M."
+            name plotter))
+  (let ((var (car args))
+        (vals (meval (cadr args)))
+        (frames nil))
+    (unless (symbolp var)
+      (merror "~M: the first argument must be a variable; found: ~M" name var))
+    (unless ($listp vals)
+      (merror "~M: the second argument must be a list of values; found: ~M" name vals))
+    (when (> (length (cdr vals)) *moa-max-frames*)
+      (merror "~M: at most ~M pictures; found: ~M" name *moa-max-frames* (length (cdr vals))))
+    (let ((*moa-collected-plots* (list nil)))
+      (dolist (v (cdr vals))
+        (let ((before (car *moa-collected-plots*)))
+          ;; block([var: v], plotter(args...))
+          (meval `((mprog) ((mlist) ((msetq) ,var ((mquote) ,v)))
+                   ((,plotter) ,@(cddr args))))
+          (unless (eq before (car *moa-collected-plots*))
+            (push (cons v (car (car *moa-collected-plots*))) frames)))))
+    (when frames
+      (format t "~C~A~C~A" (code-char 14) (moa-strip-controls ($sconcat var))
+              (code-char 31)
+              (let ((r $wxanimate_framerate))
+                (if (and (realp r) (plusp r)) (float r) 2.0)))
+      (dolist (f (reverse frames))
+        (format t "~C~A~C~A" (code-char 31)
+                (moa-strip-controls (handler-case (moa-input-form (car f)) (error () "")))
+                (code-char 31) (cdr f)))
+      (format t "~C" (code-char 3))
+      (finish-output))
+    '$done))
+
+(defmspec $with_slider (l) (moa-animate '$plot2d '$with_slider (cdr l)))
+(defmspec $wxanimate (l) (moa-animate '$plot2d '$wxanimate (cdr l)))
+(defmspec $with_slider_draw (l) (moa-animate '$draw2d '$with_slider_draw (cdr l)))
+(defmspec $wxanimate_draw (l) (moa-animate '$draw2d '$wxanimate_draw (cdr l)))
+(defmspec $with_slider_draw3d (l) (moa-animate '$draw3d '$with_slider_draw3d (cdr l)))
+(defmspec $wxanimate_draw3d (l) (moa-animate '$draw3d '$wxanimate_draw3d (cdr l)))
 
 ;;; Optional user start-up file: @FILESDIR@/maxima-init.mac
 (if (probe-file "@FILESDIR@/maxima-init.mac")

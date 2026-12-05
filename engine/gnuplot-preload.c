@@ -1,7 +1,8 @@
 /*
     Maxima on Android: lets the unmodified gnuplot run as part of an app.
-    This library is loaded before gnuplot's C library (LD_PRELOAD, see
-    init.lisp) and replaces two functions that do not work for apps:
+    This library is loaded before gnuplot's C library (it is the first
+    library gnuplot needs, see build-gnuplot.sh) and replaces two functions
+    that do not work for apps:
 
     setuid: on Linux, gnuplot's main() calls setuid(getuid()) to be sure it
     does not run with elevated privileges. Android's seccomp filter for app

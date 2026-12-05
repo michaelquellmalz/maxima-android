@@ -18,16 +18,26 @@ Current maintainer: **Michael Quellmalz**.
 * **Typeset results.** Formulas are shown as in a textbook (MathJax), long
   ones broken across lines. Tap a result to simplify it (`ratsimp`,
   `factor`, `trigsimp`, `float`, …) or plot it, to copy it as Maxima
-  input, as LaTeX or as an image, or to share or save it.
+  input, as LaTeX or as an image, or to share or save it. Select several
+  commands and results to copy them as text in Maxima's input form.
 * **Plots in the worksheet.** `plot2d`, `plot3d`, `draw2d`, `draw3d` (and
   wxMaxima's `wxplot2d`, `wxdraw2d`, …) appear right below the command.
   Tap a plot to zoom it, or to share, copy or save it as an image.
 * **Input made for touch.** An extra key row with brackets, operators,
   cursor keys and the command history; function suggestions with their
   arguments; wxMaxima-style templates (picking `integrate` gives
-  `integrate(expr, x)`); brackets closed automatically.
+  `integrate(expr, x)`); brackets closed automatically; a function name
+  selected in the input opens its manual entry (**Manual** in the
+  selection menu).
 * **Templates** (Σ button) for plots, calculus, equations and algebra,
   inspired by wxMaxima's dialogs: plots start with `x` from -5 to 5.
+* **Share packages on demand.** A command that calls a function of a
+  package Maxima has not loaded (`simplify_sum`, `mean`, `create_graph`,
+  …) asks whether to load the package, then runs.
+* **Animations.** wxMaxima's `with_slider`, `with_slider_draw` and
+  `wxanimate` show their plots in the worksheet with a slider and a play
+  button. Names like `x_a`, `v_max` and `alpha_i` are shown with
+  subscripts, as in wxMaxima (`wxsubscripts`).
 * **The complete reference manual, offline.** With formulas and examples:
   tap an example to run it. Search by function name or text; `? name`, or
   the help button next to a suggestion, opens a function's entry. On
@@ -67,25 +77,36 @@ Current maintainer: **Michael Quellmalz**.
   the phone.
 * `init.lisp` rewritten. The 5.41-era workarounds were dropped (the old file
   is in `docs/`). `system()` and gnuplot run through Android's shell, and
-  results are sent to the app as TeX plus one-line input form.
+  results are sent to the app as TeX plus one-line input form. Matrices are
+  written as LaTeX `pmatrix` (MathJax cannot read Maxima's `\ifx` form).
+  The start-up message is shorter (version, licence, no warranty, the
+  dedication to William Schelter).
+  wxMaxima's animations (`with_slider_draw`, `wxanimate`, …) and
+  subscripts (`wxsubscripts`) are added. Before a command runs, the
+  functions it calls are looked up in `package-index.txt` (written by
+  `engine/make-package-index.sh`), and the app is asked whether to load
+  the package of one Maxima does not know.
 * gnuplot is the unmodified release. Its start-up `setuid(getuid())` is
   forbidden for Android apps ("Bad system call"), and its `tmpfile()`
   cannot write in an app, so a tiny library (`engine/gnuplot-preload.c`)
-  is preloaded that replaces these two functions.
+  that replaces these two functions is linked in before the C library.
 
 **App**
-* Rewritten for current Android: AndroidX, edge-to-edge layout, predictive
-  back, no permissions, works in portrait, landscape, split screen and on
-  tablets.
+* Rewritten for current Android: AndroidX, Material 3, edge-to-edge layout,
+  predictive back, no permissions, works in portrait, landscape, split
+  screen and on tablets. On phones in landscape the app bar is low and is
+  hidden while the keyboard is open.
 * MathJax 4 (offline, 12 MB) instead of MathJax 2.7 and jQuery Mobile
   (35 MB). Long formulas are broken across lines.
-* Extra keys: parentheses, operators and cursor keys in one row; ▾ opens a
+* Extra keys, right above the keyboard while it is open: parentheses,
+  operators and cursor keys in one row; ▾ opens a
   second row with brackets, `:`, `%pi`, `%e`, `%i`, `sqrt`, newline and more.
   ↑ and ↓ step through the command history.
 * Results can be copied as Maxima input, as LaTeX or as an image, and shared
   or saved.
-* Plots appear in the worksheet (SVG); tap one to zoom, share, copy or save
-  it as PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well. A plot
+* Plots appear in the worksheet (SVG), never higher than the screen (width:
+  setting); tap one to see it whole and to zoom, share, copy or save it as
+  PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well. A plot
   command without `;` or `$` gets `$`, so only the plot is shown (as in
   wxMaxima).
 * Function templates from the suggestions (like wxMaxima): picking
@@ -99,7 +120,8 @@ Current maintainer: **Michael Quellmalz**.
 * Very long results are not typeset unless asked, to keep the app fast.
 * The session's commands can be exported as a wxMaxima `.wxm` file; `.wxm`
   files load with "Load script file".
-* Manual one tap away (book icon), next to the worksheet on large screens.
+* Manual one tap away (book icon), next to the worksheet on large screens
+  (setting: also on phones in landscape, or never).
   Completion suggestions have a help button; `? name` and `describe(name)`
   open the manual at that function. Search with suggestions from the
   function index, or for text on the page.

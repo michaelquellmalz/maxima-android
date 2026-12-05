@@ -49,7 +49,11 @@ import java.util.concurrent.Executors;
  *   U+0004 ends every prompt;
  *   U+0002 label U+001F tex U+001F text U+0003 is a displayed result;
  *   U+0005 name U+0003 asks for the manual entry of name (describe, ?);
- *   U+0006 path U+0003 announces a new plot (an SVG file).
+ *   U+0006 path U+0003 announces a new plot (an SVG file);
+ *   U+000E variable U+001F frame rate (U+001F value U+001F path)... U+0003
+ *     announces an animation (with_slider_draw, ...): one plot per value;
+ *   U+0007 function U+001F package U+0003 asks whether to load the package
+ *     of a function the command calls; Maxima waits for answerLoad.
  */
 public final class MaximaSession {
     private static final String TAG = "MoA";
@@ -58,6 +62,8 @@ public final class MaximaSession {
     private static final char MATH_END = '\u0003';
     private static final char HELP_START = '\u0005';
     private static final char PLOT_START = '\u0006';
+    private static final char LOAD_START = '\u0007';
+    private static final char ANIM_START = '\u000e';
     /** Names init.lisp gives to plots: plot-<pid>-<n>.svg. */
     private static final java.util.regex.Pattern PLOT_NAME =
             java.util.regex.Pattern.compile("plot-\\d+-\\d+\\.svg");
@@ -80,6 +86,20 @@ public final class MaximaSession {
          * is too large to show in the worksheet or could not be read.
          */
         void onPlot(File svg, String dataUrl);
+
+        /**
+         * An animation: the variable, frames a second, and for each frame
+         * the variable's value, the plot and its data: URL (null if the
+         * plot is too large to show or could not be read).
+         */
+        void onAnimation(String variable, double fps, List<String> values,
+                         List<File> svgs, List<String> dataUrls);
+
+        /**
+         * The command calls function, of a package that is not loaded:
+         * Maxima waits until {@link #answerLoad} is called.
+         */
+        void onLoadQuestion(String function, String pkg);
 
         /** Maxima waits for input; prompt is e.g. "(%i3) ". */
         void onPrompt(String prompt);
@@ -160,6 +180,24 @@ public final class MaximaSession {
         });
     }
 
+    /** Answers onLoadQuestion: whether to load the package. */
+    public void answerLoad(final boolean load) {
+        final File dir = context.getFilesDir();
+        writer.execute(() -> {
+            // written whole, then renamed: Maxima polls for the file
+            File tmp = new File(dir, "moa-load-answer.tmp");
+            try (FileOutputStream out = new FileOutputStream(tmp)) {
+                out.write((load ? "y\n" : "n\n").getBytes(StandardCharsets.US_ASCII));
+            } catch (IOException e) {
+                Log.w(TAG, "could not answer Maxima", e);
+                return;
+            }
+            if (!tmp.renameTo(new File(dir, "moa-load-answer"))) {
+                Log.w(TAG, "could not answer Maxima");
+            }
+        });
+    }
+
     public boolean quitRequested() {
         return quitRequested;
     }
@@ -215,6 +253,10 @@ public final class MaximaSession {
                                 emitHelp(math.toString());
                             } else if (kind == PLOT_START) {
                                 emitPlot(math.toString());
+                            } else if (kind == ANIM_START) {
+                                emitAnimation(math.toString());
+                            } else if (kind == LOAD_START) {
+                                emitLoadQuestion(math.toString());
                             } else {
                                 emitResult(math.toString());
                             }
@@ -222,7 +264,8 @@ public final class MaximaSession {
                         } else {
                             math.append(c);
                         }
-                    } else if (c == MATH_START || c == HELP_START || c == PLOT_START) {
+                    } else if (c == MATH_START || c == HELP_START || c == PLOT_START
+                            || c == ANIM_START || c == LOAD_START) {
                         emitText(text);
                         math = new StringBuilder();
                         kind = c;
@@ -289,34 +332,78 @@ public final class MaximaSession {
 
     /** Reads the plot here (not on the main thread) and passes it on. */
     private void emitPlot(String path) {
-        final File svg = new File(path.trim());
-        // Only plots that init.lisp moved to plots/ are shown: any program
-        // run in Maxima can print the marker, and the app must not be made
-        // to show, share or later delete another of its files.
+        final File svg = plotFile(path);
+        if (svg == null) return;
+        final String dataUrl = dataUrl(svg);
+        post(() -> listener.onPlot(svg, dataUrl));
+    }
+
+    private void emitAnimation(String record) {
+        String[] f = record.split(String.valueOf(FIELD_SEP), -1);
+        if (f.length < 4) return;
+        final String variable = f[0];
+        double rate;
+        try {
+            rate = Double.parseDouble(f[1].trim());
+        } catch (NumberFormatException e) {
+            rate = 2;
+        }
+        final double fps = rate;
+        final List<String> values = new ArrayList<>();
+        final List<File> svgs = new ArrayList<>();
+        final List<String> urls = new ArrayList<>();
+        for (int i = 2; i + 1 < f.length; i += 2) {
+            File svg = plotFile(f[i + 1]);
+            if (svg == null) continue;
+            values.add(f[i]);
+            svgs.add(svg);
+            urls.add(dataUrl(svg));
+        }
+        if (svgs.isEmpty()) return;
+        post(() -> listener.onAnimation(variable, fps, values, svgs, urls));
+    }
+
+    private void emitLoadQuestion(String record) {
+        String[] f = record.split(String.valueOf(FIELD_SEP), -1);
+        final String function = f[0].trim();
+        final String pkg = f.length > 1 ? f[1].trim() : "";
+        post(() -> listener.onLoadQuestion(function, pkg));
+    }
+
+    /**
+     * The plot file Maxima named, or null. Only plots that init.lisp moved
+     * to plots/ are shown: any program run in Maxima can print the marker,
+     * and the app must not be made to show, share or later delete another
+     * of its files.
+     */
+    private File plotFile(String path) {
+        File svg = new File(path.trim());
         try {
             File dir = new File(context.getFilesDir(), "plots").getCanonicalFile();
             File f = svg.getCanonicalFile();
             if (!dir.equals(f.getParentFile()) || !PLOT_NAME.matcher(f.getName()).matches()) {
                 Log.w(TAG, "ignored plot outside plots/: " + path);
-                return;
+                return null;
             }
         } catch (IOException e) {
-            return;
+            return null;
         }
-        String url = null;
+        return svg;
+    }
+
+    /** The plot as a data: URL, or null if it is too large or cannot be read. */
+    private static String dataUrl(File svg) {
         long size = svg.length();
-        if (size > 0 && size <= MAX_INLINE_PLOT) {
-            try (FileInputStream in = new FileInputStream(svg)) {
-                byte[] data = new byte[(int) size];
-                int off = 0, n;
-                while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
-                url = "data:image/svg+xml;base64," + Base64.encodeToString(data, 0, off, Base64.NO_WRAP);
-            } catch (IOException e) {
-                Log.w(TAG, "could not read plot " + svg, e);
-            }
+        if (size <= 0 || size > MAX_INLINE_PLOT) return null;
+        try (FileInputStream in = new FileInputStream(svg)) {
+            byte[] data = new byte[(int) size];
+            int off = 0, n;
+            while (off < data.length && (n = in.read(data, off, data.length - off)) > 0) off += n;
+            return "data:image/svg+xml;base64," + Base64.encodeToString(data, 0, off, Base64.NO_WRAP);
+        } catch (IOException e) {
+            Log.w(TAG, "could not read plot " + svg, e);
+            return null;
         }
-        final String dataUrl = url;
-        post(() -> listener.onPlot(svg, dataUrl));
     }
 
     /** Delivers an event on the main thread unless this session was stopped. */

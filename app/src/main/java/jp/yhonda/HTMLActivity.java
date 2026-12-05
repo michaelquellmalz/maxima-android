@@ -186,7 +186,7 @@ public class HTMLActivity extends AppCompatActivity {
     private static final String PLOT_BASE = "https://plot.moa.invalid/";
     private File plotFile;
 
-    /** Shows the SVG file as an image filling the width (pinch to zoom). */
+    /** Shows the SVG file as large as fits on the screen, whole (pinch to zoom). */
     private void showPlot(File svg) {
         long size = svg.length();
         if (size <= 0 || size > MAX_PLOT || !svg.canRead()) {
@@ -200,8 +200,10 @@ public class HTMLActivity extends AppCompatActivity {
         boolean darkPlot = dark && size <= MAX_DARK_PLOT;
         String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
                 + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-                + "<style>html,body{margin:0;background:" + (darkPlot ? "#121212" : "#fff") + "}"
-                + "img{display:block;width:100%;height:auto}</style>"
+                + "<style>html,body{margin:0;height:100%;background:"
+                + (darkPlot ? "#121212" : "#fff") + "}"
+                // the whole plot, without scrolling: width or height fills the screen
+                + "img{display:block;width:100%;height:100%;object-fit:contain}</style>"
                 + (darkPlot ? "<script src=\"plot-dark.js\"></script>" : "")
                 + "</head><body><img id=\"plot\" alt=\"\">"
                 + "<script>(function(){var i=document.getElementById('plot');"

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Height of the app bar: low on screens of little height (phones in
+         landscape), where its buttons have no labels either. -->
+    <dimen name="appbar_height">48dp</dimen>
+</resources>
