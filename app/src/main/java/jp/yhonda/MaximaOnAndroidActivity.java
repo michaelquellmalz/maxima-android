@@ -568,13 +568,39 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         updateBusy();
     }
 
-    /** Adds ";" unless the input already ends with ";" or "$". */
+    /** Adds ";" unless the input already ends with ";" or "$" ("$" for a plot). */
     static String addTerminator(String cmd) {
         String t = cmd.replaceAll("\\s+$", "");
         if (t.isEmpty() || t.endsWith(";") || t.endsWith("$") || t.startsWith(":lisp")) {
             return t;
         }
-        return t + ";";
+        // a plot command: show the plot, not its "done" (as wxMaxima does)
+        return t + (PLOT_CALL.matcher(lastStatement(t)).lookingAt() ? "$" : ";");
+    }
+
+    private static final java.util.regex.Pattern PLOT_CALL = java.util.regex.Pattern.compile(
+            "(\\s*/\\*.*?\\*/)*\\s*(wx)?(plot2d|plot3d|draw|draw2d|draw3d|drawdf"
+                    + "|contour_plot|implicit_plot|julia|mandelbrot)\\s*\\(",
+            java.util.regex.Pattern.DOTALL);
+
+    /** The input after its last ";" or "$" (outside strings and comments). */
+    static String lastStatement(String t) {
+        int from = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == '"') {
+                for (i++; i < t.length() && t.charAt(i) != '"'; i++) {
+                    if (t.charAt(i) == '\\') i++;
+                }
+            } else if (c == '/' && i + 1 < t.length() && t.charAt(i + 1) == '*') {
+                int end = t.indexOf("*/", i + 2);
+                if (end < 0) break;
+                i = end + 1;
+            } else if (c == ';' || c == '$') {
+                from = i + 1;
+            }
+        }
+        return t.substring(from).trim();
     }
 
     private void updateBusy() {

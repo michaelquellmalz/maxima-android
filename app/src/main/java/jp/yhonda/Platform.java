@@ -94,8 +94,8 @@ public final class Platform {
         if (gnuplot.exists()) {
             env.put("MOA_GNUPLOT", gnuplot.getAbsolutePath());
         }
-        // loaded before gnuplot (engine/gnuplot-setuid.c)
-        File preload = new File(nativeDir(c), "libgnuplot-setuid.so");
+        // loaded before gnuplot (engine/gnuplot-preload.c)
+        File preload = new File(nativeDir(c), "libgnuplot-preload.so");
         if (preload.exists()) {
             env.put("MOA_GNUPLOT_PRELOAD", preload.getAbsolutePath());
         }

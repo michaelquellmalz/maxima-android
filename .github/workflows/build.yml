@@ -32,7 +32,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: engine-out
-          key: engine-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-setuid.c', 'engine/patches/**', 'gradle.properties') }}-v3
+          key: engine-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/patches/**', 'gradle.properties') }}-v3
 
       - name: Install build tools
         if: steps.cache.outputs.cache-hit != 'true'

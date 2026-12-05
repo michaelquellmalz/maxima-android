@@ -10,14 +10,42 @@ his original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
 
 Current maintainer: **Michael Quellmalz**.
 
+## Features
+
+* **Full Maxima, offline.** Maxima 5.50 with its share packages, for
+  symbolic and numeric computation. No internet connection, no
+  permissions, no data collected.
+* **Typeset results.** Formulas are shown as in a textbook (MathJax), long
+  ones broken across lines. Tap a result to copy it as Maxima input, as
+  LaTeX or as an image, or to share or save it.
+* **Plots in the worksheet.** `plot2d`, `plot3d`, `draw2d`, `draw3d` (and
+  wxMaxima's `wxplot2d`, `wxdraw2d`, …) appear right below the command.
+  Tap a plot to zoom it, or to share, copy or save it as an image.
+* **Input made for touch.** An extra key row with brackets, operators,
+  cursor keys and the command history; function suggestions with their
+  arguments; wxMaxima-style templates (picking `integrate` gives
+  `integrate(expr, x)`); brackets closed automatically.
+* **The complete reference manual, offline.** With formulas and examples:
+  tap an example to run it. Search by function name or text; `? name`, or
+  the help button next to a suggestion, opens a function's entry. On
+  tablets the manual opens beside the worksheet.
+* **wxMaxima files.** Export the session's commands as a `.wxm` file; load
+  `.wxm` files and Maxima scripts.
+* **Light and dark theme**, including formulas, plots and the manual.
+* **Phones and tablets**, portrait and landscape, split screen; Android 7
+  to 16 on 64-bit ARM devices.
+* **Long computations.** Interrupt a calculation or restart Maxima; very
+  long results are shown as text until you ask for the formula.
+* **Free software** (GPL), built entirely from source.
+
 ## Status: early development, test builds only
 
 | Part | State |
 |---|---|
-| Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | build scripts written; start-up file tested with a desktop build |
-| Plotting: gnuplot 6.0.6, SVG shown in the worksheet | built in CI |
+| Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | runs on a test phone |
+| Plotting: gnuplot 6.0.6, SVG shown in the worksheet | works on a test phone |
 | Maxima manual (English, offline, formulas via bundled MathJax) | built in CI |
-| App for Android 7–16 (minSdk 24, target API 36) | written, not yet tested on devices |
+| App for Android 7–16 (minSdk 24, target API 36) | tested on one phone so far |
 | `lapack`, `cobyla`, `fftpack5` packages | do not load (too large for ECL's bytecode compiler); `load()` says so |
 | QEPCAD, 32-bit ARM, x86_64 | not yet |
 
@@ -38,8 +66,9 @@ Current maintainer: **Michael Quellmalz**.
   is in `docs/`). `system()` and gnuplot run through Android's shell, and
   results are sent to the app as TeX plus one-line input form.
 * gnuplot is the unmodified release. Its start-up `setuid(getuid())` is
-  forbidden for Android apps ("Bad system call"), so a tiny library
-  (`engine/gnuplot-setuid.c`) is preloaded that answers that call.
+  forbidden for Android apps ("Bad system call"), and its `tmpfile()`
+  cannot write in an app, so a tiny library (`engine/gnuplot-preload.c`)
+  is preloaded that replaces these two functions.
 
 **App**
 * Rewritten for current Android: AndroidX, edge-to-edge layout, predictive
@@ -53,7 +82,9 @@ Current maintainer: **Michael Quellmalz**.
 * Results can be copied as Maxima input, as LaTeX or as an image, and shared
   or saved.
 * Plots appear in the worksheet (SVG); tap one to zoom, share, copy or save
-  it as PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well.
+  it as PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well. A plot
+  command without `;` or `$` gets `$`, so only the plot is shown (as in
+  wxMaxima).
 * Function templates from the suggestions (like wxMaxima): picking
   `integrate` inserts `integrate(expr, x)`, the argument names to be
   replaced; the suggestions show the argument lists from the manual.

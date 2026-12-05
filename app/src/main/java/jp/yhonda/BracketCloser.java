@@ -67,9 +67,13 @@ final class BracketCloser implements TextWatcher {
         }
     }
 
+    private boolean overSelection; // the change replaces the selected text
+
     @Override
     public void beforeTextChanged(CharSequence s, int start, int count, int after) {
         before = changing || !enabled ? null : s.subSequence(start, start + count).toString();
+        overSelection = count > 0 && Selection.getSelectionStart(s) == start
+                && Selection.getSelectionEnd(s) == start + count;
     }
 
     @Override
@@ -79,9 +83,12 @@ final class BracketCloser implements TextWatcher {
         // Keyboards with suggestions replace the word being typed: "sin" by
         // "sin(". So a change is one typed character if the new text is the
         // old text plus one character.
-        if (count == replaced + 1
-                && s.subSequence(start, start + replaced).toString().equals(before)) {
-            int at = start + replaced;     // the typed character
+        // Typing over selected text (e.g. a template's argument name)
+        // replaces it with one character.
+        boolean typedOver = overSelection && count == 1;
+        if (typedOver || (count == replaced + 1
+                && s.subSequence(start, start + replaced).toString().equals(before))) {
+            int at = typedOver ? start : start + replaced;     // the typed character
             char c = s.charAt(at);
             char next = at + 1 < s.length() ? s.charAt(at + 1) : 0;
             int close = CLOSE.indexOf(c);

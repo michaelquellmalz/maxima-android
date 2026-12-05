@@ -299,9 +299,9 @@
 ;;; file_name; such plots are only saved, not shown.)
 (defvar *moa-svg-term*
   "set term svg size 560,420 font \",15\" enhanced background rgb \"white\"")
-;;; gnuplot is started with libgnuplot-setuid.so loaded first (passed in
-;;; MOA_GNUPLOT_PRELOAD): Android kills gnuplot for its setuid call
-;;; otherwise (see engine/gnuplot-setuid.c).
+;;; gnuplot is started with libgnuplot-preload.so loaded first (passed in
+;;; MOA_GNUPLOT_PRELOAD): it replaces setuid and tmpfile, which do not
+;;; work in an app (see engine/gnuplot-preload.c).
 (moa-try
   (let ((gp (si:getenv "MOA_GNUPLOT"))
         (pre (si:getenv "MOA_GNUPLOT_PRELOAD")))

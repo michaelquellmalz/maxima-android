@@ -10,7 +10,7 @@
 #
 # Output (in $OUT, default ./engine-out):
 #   jniLibs/<abi>/libgnuplot.so     the gnuplot executable
-#   jniLibs/<abi>/libgnuplot-setuid.so  loaded before it (gnuplot-setuid.c)
+#   jniLibs/<abi>/libgnuplot-preload.so  loaded before it (gnuplot-preload.c)
 #   assets/licenses/gnuplot/        gnuplot's Copyright file
 #
 # Usage: ANDROID_NDK_HOME=/path/to/ndk ./engine/build-gnuplot.sh
@@ -80,16 +80,20 @@ for lib in $NEEDED; do
 done
 rm -f "$OUT/assets/gnuplot-js.zip"
 
-# gnuplot calls setuid(getuid()) at start, which Android's seccomp filter
-# for apps punishes with "Bad system call". Instead of changing gnuplot, a
-# small library loaded before it (LD_PRELOAD) answers that call.
-SHIM="$OUT/jniLibs/$ABI/libgnuplot-setuid.so"
+# gnuplot's setuid(getuid()) at start is punished by Android's seccomp
+# filter for apps ("Bad system call"), and its tmpfile() cannot write in an
+# app. Instead of changing gnuplot, a small library loaded before it
+# (LD_PRELOAD) replaces these two functions.
+rm -f "$OUT/jniLibs/$ABI/libgnuplot-setuid.so"
+SHIM="$OUT/jniLibs/$ABI/libgnuplot-preload.so"
 "$TC/bin/${TRIPLE}${API}-clang" -O2 -fPIC -shared \
   -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 \
-  -o "$SHIM" "$HERE/gnuplot-setuid.c"
+  -o "$SHIM" "$HERE/gnuplot-preload.c"
 "$TC/bin/llvm-strip" --strip-unneeded "$SHIM"
-"$TC/bin/llvm-nm" -D --defined-only "$SHIM" | grep -q ' T setuid$' \
-  || die "libgnuplot-setuid.so does not define setuid"
+for f in setuid tmpfile; do
+  "$TC/bin/llvm-nm" -D --defined-only "$SHIM" | grep -q " T $f\$" \
+    || die "libgnuplot-preload.so does not define $f"
+done
 
 mkdir -p "$OUT/assets/licenses/gnuplot"
 cp "$WORK/src/gnuplot-$GNUPLOT_VERSION/Copyright" "$OUT/assets/licenses/gnuplot/Copyright.txt"
