@@ -188,6 +188,17 @@
     if (window.ResizeObserver) new ResizeObserver(keepEnd).observe(document.body);
   });
 
+  // A tap on the waiting prompt (the last line, e.g. "(%i3)") or below it
+  // goes to the input field.
+  document.addEventListener('click', function (e) {
+    var s = sheet(), last = s && s.lastChild;
+    if (!last || last.className !== 'prompt') return;
+    if (e.clientY < last.getBoundingClientRect().top) return;
+    if (window.getSelection && String(window.getSelection()) !== '') return;
+    var b = bridge();
+    if (b && b.promptTapped) b.promptTapped();
+  });
+
   function forgetRemovedPlots() {
     plotImages = plotImages.filter(function (p) { return p.img.isConnected; });
   }

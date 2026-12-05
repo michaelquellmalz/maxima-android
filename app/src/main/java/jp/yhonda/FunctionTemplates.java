@@ -86,9 +86,11 @@ final class FunctionTemplates {
      * Without a simple form, the arguments before a "…" or a list are used
      * (plot3d(expr, x_range, y_range)). A trailing "options" is left out.
      */
-    static String template(String[] sigs) {
+    static String template(String name, String[] sigs) {
         if (sigs.length == 0) return null;
         List<String> best = null, cut = null;
+        int bestN = 0; // positional arguments of best (keyword options do not count)
+        boolean bestKeywords = false;
         for (int i = 0; i < sigs.length; i++) {
             List<String> args = arguments(sigs[i]);
             int simple = 0;
@@ -96,25 +98,68 @@ final class FunctionTemplates {
                     && !args.get(simple).contains("...") && !args.get(simple).contains("[")) {
                 simple++;
             }
-            boolean whole = simple == args.size();
+            List<String> keywords = simple == args.size() - 1
+                    ? keywordOptions(name, args.get(simple)) : null;
+            boolean whole = simple == args.size() || keywords != null;
             args = new ArrayList<>(args.subList(0, simple));
+            if (keywords != null) args.addAll(keywords);
             if (args.size() > 1 && args.get(args.size() - 1).equals("options")) {
                 args.remove(args.size() - 1);
             }
             if (args.isEmpty()) continue;
+            int n = keywords == null ? args.size() : simple;
             if (!whole) {
                 if (cut == null) cut = args;
             } else if (i == 0 && args.size() == 1) {
                 best = args;
                 break;
-            } else if (best == null || (best.size() < 2 ? args.size() > best.size()
-                    : args.size() >= 2 && args.size() < best.size())) {
+            } else if (best == null || (!(bestKeywords && keywords != null)
+                    && (bestN < 2 ? n > bestN : n >= 2 && n < bestN))) {
+                // of several forms with keyword options the first is taken:
+                // find_root(expr, x, a, b, …), not find_root(f, a, b, …)
                 best = args;
+                bestN = n;
+                bestKeywords = keywords != null;
             }
         }
         if (best == null) best = cut;
         if (best == null) return "()";
         return "(" + String.join(", ", best) + ")";
+    }
+
+    /**
+     * Default values of keyword options. The manual writes the options of
+     * quad_qag and find_root as a list, "(…, key, [epsrel, epsabs, limit])":
+     * they are given as quad_qag(…, epsrel=1e-10). Values from the Maxima
+     * source (quadpack.lisp, intpol.lisp).
+     */
+    private static final Map<String, String> KEYWORD_DEFAULTS = new HashMap<>();
+    static {
+        KEYWORD_DEFAULTS.put("epsrel", "1e-8");
+        KEYWORD_DEFAULTS.put("epsabs", "0.0");
+        KEYWORD_DEFAULTS.put("quad_qawf epsabs", "1e-10");
+        KEYWORD_DEFAULTS.put("limit", "200");
+        KEYWORD_DEFAULTS.put("maxp1", "100");
+        KEYWORD_DEFAULTS.put("limlst", "10");
+        KEYWORD_DEFAULTS.put("abserr", "0.0");
+        KEYWORD_DEFAULTS.put("relerr", "0.0");
+    }
+
+    /**
+     * "[epsrel, epsabs, limit]" as ["epsrel=1e-8", "epsabs=0.0", "limit=200"]
+     * if all names in it are known keyword options; null otherwise (then it
+     * is a real list argument, as [init] of solve_rec).
+     */
+    static List<String> keywordOptions(String name, String arg) {
+        if (!arg.startsWith("[") || !arg.endsWith("]")) return null;
+        List<String> out = new ArrayList<>();
+        for (String k : arguments(arg)) {
+            String v = KEYWORD_DEFAULTS.get(name + " " + k);
+            if (v == null) v = KEYWORD_DEFAULTS.get(k);
+            if (v == null) return null;
+            out.add(k + "=" + v);
+        }
+        return out.isEmpty() ? null : out;
     }
 
     /** The arguments of "(a, b, c)" (commas inside brackets do not split). */
@@ -152,16 +197,23 @@ final class FunctionTemplates {
         text.insert(pos, args);
         watch(edit);
         int at = pos + 1, first = -1;
+        int firstEnd = -1;
         for (String a : list) {
             int start = args.indexOf(a, at - pos) + pos;
             if (start < pos) break;
             int end = start + a.length();
+            // keyword option "epsrel=1e-8": only the value is to be replaced
+            int eq = a.indexOf('=');
+            if (eq > 0 && a.substring(0, eq).matches("[A-Za-z_][A-Za-z_0-9]*")) start += eq + 1;
             text.setSpan(new Placeholder(), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            if (first < 0) first = start;
+            if (first < 0) {
+                first = start;
+                firstEnd = end;
+            }
             at = end;
         }
         if (first >= 0) {
-            edit.setSelection(first, first + list.get(0).length());
+            edit.setSelection(first, firstEnd);
         } else {
             edit.setSelection(pos + args.length());
         }

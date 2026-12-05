@@ -402,6 +402,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 Object[] call = new Object[args.length + 1];
                 call[0] = function;
                 System.arraycopy(args, 0, call, 1, args.length);
+                if (function.equals("moa.input")) worksheet.release();
                 worksheet.add(call);
             } else if (function.equals("moa.clear")) {
                 worksheet.clear();
@@ -434,6 +435,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         @JavascriptInterface
         public void reuseInput(final String text) {
             runOnUiThread(() -> setInput(text));
+        }
+
+        @JavascriptInterface
+        public void promptTapped() {
+            runOnUiThread(() -> focusInput());
         }
 
         @JavascriptInterface
@@ -564,7 +570,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         int pos = editText.getSelectionEnd();
         Editable text = editText.getText();
         if (pos < 0 || (pos < text.length() && text.charAt(pos) == '(')) return;
-        String args = FunctionTemplates.template(FunctionTemplates.signatures(this, name));
+        String args = FunctionTemplates.template(name, FunctionTemplates.signatures(this, name));
         if (args == null) return;
         boolean names = p.getBoolean(PREF_TEMPLATE_NAMES, true);
         bracketCloser.quietly(() -> FunctionTemplates.insert(editText, pos, args, names));
@@ -657,15 +663,41 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         return true;
     }
 
-    /** Adds ";" unless the input already ends with ";" or "$" ("$" for a plot). */
+    /**
+     * Adds ";" unless the input already ends with ";" or "$": "$" for a plot
+     * or a command that only prints something and returns done or false.
+     */
     static String addTerminator(String cmd) {
         String t = cmd.replaceAll("\\s+$", "");
         if (t.isEmpty() || t.endsWith(";") || t.endsWith("$") || t.startsWith(":lisp")) {
             return t;
         }
-        // a plot command: show the plot, not its "done" (as wxMaxima does)
-        return t + (PLOT_CALL.matcher(lastStatement(t)).lookingAt() ? "$" : ";");
+        return t + (quiet(lastStatement(t)) ? "$" : ";");
     }
+
+    /**
+     * A plot (show the plot, not its "done", as wxMaxima does), a loop (unless
+     * it returns a value), or print, kill, display, tex, … whose value says
+     * nothing new.
+     */
+    static boolean quiet(String s) {
+        if (PLOT_CALL.matcher(s).lookingAt()) return true;
+        if (LOOP.matcher(s).lookingAt()) return !RETURN.matcher(s).find();
+        java.util.regex.Matcher m = DONE_CALL.matcher(s);
+        if (!m.lookingAt()) return false;
+        // tex(expr, false) returns the TeX as a string
+        return !(m.group(2).equals("tex") && s.matches("(?s).*,\\s*false\\s*\\)\\s*"));
+    }
+
+    private static final String LEADING_COMMENTS = "(\\s*/\\*.*?\\*/)*\\s*";
+    private static final java.util.regex.Pattern LOOP = java.util.regex.Pattern.compile(
+            LEADING_COMMENTS + "(for|while|unless|thru|do)\\b", java.util.regex.Pattern.DOTALL);
+    private static final java.util.regex.Pattern RETURN =
+            java.util.regex.Pattern.compile("\\breturn\\s*\\(");
+    private static final java.util.regex.Pattern DONE_CALL = java.util.regex.Pattern.compile(
+            LEADING_COMMENTS + "(print|kill|display|disp|declare|remove|grind|tex|example|demo"
+                    + "|closefile|printf\\s*\\(\\s*true\\b)\\s*[(,]",
+            java.util.regex.Pattern.DOTALL);
 
     private static final java.util.regex.Pattern PLOT_CALL = java.util.regex.Pattern.compile(
             "(\\s*/\\*.*?\\*/)*\\s*(wx)?(plot2d|plot3d|draw|draw2d|draw3d|drawdf"
@@ -947,6 +979,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         } finally {
             replaying = false;
         }
+        worksheet.hold();
         js("moa.note", getString(R.string.worksheet_restored) + "\n");
     }
 
@@ -1018,10 +1051,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                         submenu[0] = true;
                         showSimplifyMenu(index, title, ref);
                     })
-                    .submenu(getString(R.string.result_plot), () -> {
-                        submenu[0] = true;
-                        showPlotMenu(index, title, ref, text);
-                    })
+                    .item(getString(R.string.result_plot), null, () -> plotResult(ref, text))
                     .divider()
                     .item(getString(R.string.result_insert), null, () -> insertAtCursor(text))
                     .item(getString(R.string.result_copy_text), null,
@@ -1037,6 +1067,33 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         });
     }
 
+    /**
+     * Open: a script or .wxm file, run with batch(); or, once Session › Save
+     * was used, the saved session (srestore).
+     */
+    private void showOpenMenu() {
+        if (!new File(getFilesDir(), "saveddata").isFile()) {
+            openScriptLauncher.launch(new String[]{"*/*"});
+            return;
+        }
+        new MenuList()
+                .item(getString(R.string.open_file), null,
+                        () -> openScriptLauncher.launch(new String[]{"*/*"}))
+                .item(getString(R.string.open_saved_session), "srestore()",
+                        () -> runCommand("srestore();"))
+                .show(this, getString(R.string.menu_open), null);
+    }
+
+    /** The Export button: the worksheet as .wxm, as a web page, or printed. */
+    private void showExportMenu() {
+        new MenuList()
+                .item(getString(R.string.menu_session_export), null, this::exportWxm)
+                .item(getString(R.string.menu_session_export_html), null,
+                        () -> js("moa.exportHtml", getString(R.string.app_name)))
+                .item(getString(R.string.menu_print), null, this::printWorksheet)
+                .show(this, getString(R.string.menu_export), null);
+    }
+
     /** Simplifications of a result (ratsimp, factor, …), run at once. */
     private void showSimplifyMenu(int index, String title, String ref) {
         MenuList m = new MenuList();
@@ -1049,11 +1106,13 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     }
 
     /**
-     * Plots of a result over -5…5. With one variable (two for 3D) the plot
-     * is made at once; otherwise the command goes into the input, where the
-     * variables can be chosen. Of an equation a = b, b is plotted.
+     * Plots a result over -5…5: with no or one variable with plot2d, with
+     * two with plot3d, made at once. With more variables (or a list, which
+     * plot3d would take as a parametric surface) the command goes into the
+     * input, where the variables can be chosen. Of an equation a = b, b is
+     * plotted.
      */
-    private void showPlotMenu(int index, String title, String ref, String text) {
+    private void plotResult(String ref, String text) {
         String expr = ref, plotted = text;
         boolean list = text.startsWith("[") && text.endsWith("]");
         int rhs = MathTemplates.equationRight(text);
@@ -1074,23 +1133,14 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 plotted = sides.toString();
             }
         }
-        final String what = expr;
-        final List<String> vars = MathTemplates.variables(plotted);
-        js("moa.select", index);
-        new MenuList()
-                .item(getString(R.string.result_plot2d), "plot2d", () -> {
-                    String x = vars.isEmpty() ? "x" : vars.get(0);
-                    String cmd = "plot2d(" + what + ", [‹" + x + "›, ‹-5›, ‹5›])";
-                    if (vars.size() <= 1) send(unmark(cmd)); else editCommand(cmd);
-                })
-                .item(getString(R.string.result_plot3d), "plot3d", () -> {
-                    String x = vars.isEmpty() ? "x" : vars.get(0);
-                    String y = vars.size() > 1 ? vars.get(1) : x.equals("y") ? "x" : "y";
-                    String cmd = "plot3d(" + what + ", [‹" + x + "›, ‹-5›, ‹5›], [‹" + y + "›, ‹-5›, ‹5›])";
-                    // (a list of three would be a parametric surface for plot3d)
-                    if (vars.size() <= 2 && !list) send(unmark(cmd)); else editCommand(cmd);
-                })
-                .show(this, title, d -> js("moa.select", -1));
+        List<String> vars = MathTemplates.variables(plotted);
+        String x = vars.isEmpty() ? "x" : vars.get(0);
+        if (vars.size() <= 1) {
+            send("plot2d(" + expr + ", [" + x + ", -5, 5])");
+            return;
+        }
+        String cmd = "plot3d(" + expr + ", [‹" + x + "›, ‹-5›, ‹5›], [‹" + vars.get(1) + "›, ‹-5›, ‹5›])";
+        if (vars.size() == 2 && !list) send(unmark(cmd)); else editCommand(cmd);
     }
 
     private static String unmark(String template) {
@@ -1241,7 +1291,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     /**
      * The commands of this session as a wxMaxima document (.wxm): one input
-     * cell per command. wxMaxima opens it, and batch() (Load script) runs it.
+     * cell per command. wxMaxima opens it, and batch() (Open) runs it.
      */
     static String wxm(List<String> inputs) {
         String created = "Created with Maxima on Android " + BuildConfig.VERSION_NAME;
@@ -1486,17 +1536,18 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu, menu);
-        // Templates, Manual and Settings: icon with a small label underneath,
-        // not on narrow screens nor in the low app bar of phones in landscape
+        // New worksheet, Export, Templates, Manual and Settings: icon with a small
+        // label underneath (the short title if there is one), not on narrow
+        // screens nor in the low app bar of phones in landscape
         Configuration conf = getResources().getConfiguration();
         boolean labels = conf.screenWidthDp >= 340 && conf.screenHeightDp >= 480;
-        for (int id : new int[]{R.id.templates, R.id.man, R.id.preference}) {
+        for (int id : new int[]{R.id.new_worksheet, R.id.export, R.id.templates, R.id.man, R.id.preference}) {
             final MenuItem item = menu.findItem(id);
             View v = item.getActionView();
             if (v == null) continue;
             ((ImageView) v.findViewById(R.id.actionIcon)).setImageDrawable(item.getIcon());
             TextView label = v.findViewById(R.id.actionLabel);
-            label.setText(item.getTitle());
+            label.setText(item.getTitleCondensed() != null ? item.getTitleCondensed() : item.getTitle());
             label.setVisibility(labels ? View.VISIBLE : View.GONE);
             v.setContentDescription(item.getTitle());
             TooltipCompat.setTooltipText(v, item.getTitle());
@@ -1544,20 +1595,14 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             }
         } else if (id == R.id.save) {
             runCommand("ssave();");
-        } else if (id == R.id.restore) {
-            runCommand("srestore();");
         } else if (id == R.id.playback) {
             runCommand("playback();");
         } else if (id == R.id.new_worksheet) {
             newWorksheet();
-        } else if (id == R.id.export_html) {
-            js("moa.exportHtml", getString(R.string.app_name));
-        } else if (id == R.id.print) {
-            printWorksheet();
-        } else if (id == R.id.export_wxm) {
-            exportWxm();
-        } else if (id == R.id.loadscript) {
-            openScriptLauncher.launch(new String[]{"*/*"});
+        } else if (id == R.id.export) {
+            showExportMenu();
+        } else if (id == R.id.open) {
+            showOpenMenu();
         } else if (id == R.id.clear) {
             js("moa.clear");
         } else if (id == R.id.interrupt) {

@@ -58,9 +58,33 @@ final class WorksheetLog {
     private boolean changed;
     private static final ExecutorService saver = Executors.newSingleThreadExecutor();
 
+    // after a restore: the notice, start-up message and prompt are kept back
+    // until the first command, so that starts without one do not pile up
+    private List<JSONArray> held;
+
+    /** Keeps what is added from now on back, until {@link #release()}. */
+    void hold() {
+        held = new ArrayList<>();
+    }
+
+    /** Adds what was kept back by {@link #hold()}. */
+    void release() {
+        List<JSONArray> h = held;
+        held = null;
+        if (h != null) for (JSONArray e : h) addEntry(e);
+    }
+
     void add(Object... call) {
         JSONArray e = new JSONArray();
         for (Object o : call) e.put(o);
+        if (held != null) {
+            held.add(e);
+        } else {
+            addEntry(e);
+        }
+    }
+
+    private void addEntry(JSONArray e) {
         entries.addLast(e);
         chars += e.toString().length();
         while (chars > MAX_CHARS && entries.size() > 1) {
@@ -70,6 +94,7 @@ final class WorksheetLog {
     }
 
     void clear() {
+        held = null;
         entries.clear();
         chars = 0;
         changed = true;

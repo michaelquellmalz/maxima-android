@@ -101,7 +101,11 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     <code>wxdraw2d</code>, … work too. A plot command without
     <code>;</code> or <code>$</code> at the end is run with <code>$</code>,
     so only the plot is shown; end it with <code>;</code> to also see its
-    result.</li>
+    result. The same goes for loops (<code>for … do …</code>, unless they
+    <code>return</code> a value), for <code>print</code> and for commands that only print
+    something and return <code>done</code> or <code>false</code>, such as
+    <code>kill</code>, <code>display</code>, <code>declare</code>,
+    <code>tex</code> or <code>printf(true, …)</code>.</li>
   <li>Statistics plots of the package <code>descriptive</code>:
     <code>wxhistogram</code>, <code>wxscatterplot</code>,
     <code>wxbarsplot</code>, <code>wxpiechart</code>,
@@ -124,12 +128,13 @@ devices. It is maintained by <b>Michael Quellmalz</b>; please report problems at
     enter <code>? integrate</code> or <code>describe(integrate)</code>.</li>
   <li><b>Stop</b> (or <b>Interrupt computation</b>) stops a long calculation.
     <b>Restart Maxima</b> starts a fresh session.</li>
-  <li><b>Load script file</b> runs a <code>.mac</code> or
+  <li><b>Open</b> runs a <code>.mac</code> or
     <code>.wxm</code> file with <code>batch</code> (<code>.wxmx</code> files
-    cannot be read: save them as <code>.wxm</code> in wxMaxima). A file
+    cannot be read: save them as <code>.wxm</code> in wxMaxima), or brings
+    back the variables and functions saved with <b>Session › Save</b>. A file
     <code>maxima-init.mac</code> in the app's files directory is loaded at
     start-up.</li>
-  <li><b>Session › Export as wxMaxima file</b> saves the commands of this
+  <li><b>Export › Export as wxMaxima file</b> saves the commands of this
     session as a <code>.wxm</code> file, which wxMaxima opens and this app
     can load again. <b>Export as web page</b> saves the worksheet with its
     formulas and plots as an <code>.html</code> file that any browser

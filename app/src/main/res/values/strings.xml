@@ -77,18 +77,21 @@
     <string name="title_plot">Plot</string>
     <string name="menu_about">About</string>
     <string name="menu_graph">Show last plot</string>
-    <string name="menu_load_script">Load script file</string>
+    <string name="menu_open">Open…</string>
+    <string name="open_file">Script or wxMaxima file (.mac, .wxm)…</string>
+    <string name="open_saved_session">Saved session</string>
     <string name="menu_manual">Manual</string>
     <string name="menu_quit">Quit</string>
     <string name="menu_session">Session</string>
     <string name="menu_session_save">Save</string>
-    <string name="menu_session_restore">Restore</string>
     <string name="menu_session_playback">Playback</string>
     <string name="menu_session_export">Export as wxMaxima file (.wxm)</string>
     <string name="menu_session_export_html">Export as web page (.html)</string>
     <string name="menu_print">Print or save as PDF</string>
+    <string name="menu_export">Export</string>
     <string name="menu_new_worksheet">New worksheet</string>
-    <string name="new_worksheet_message">Save the commands of this worksheet first? They are saved as a wxMaxima file (.wxm), which Load script file runs again. Maxima starts afresh for the new worksheet.</string>
+    <string name="menu_new_worksheet_short">New</string>
+    <string name="new_worksheet_message">Save the commands of this worksheet first? They are saved as a wxMaxima file (.wxm), which Open runs again. Maxima starts afresh for the new worksheet.</string>
     <string name="new_worksheet_save">Save</string>
     <string name="new_worksheet_discard">Don\'t save</string>
     <string name="worksheet_restored">The worksheet as it was when the app was closed. Maxima has started again: variables and functions defined above are not known any more.</string>
@@ -147,8 +150,6 @@
     <string name="result_save_image">Save as image</string>
     <string name="result_simplify">Simplify</string>
     <string name="result_plot">Plot</string>
-    <string name="result_plot2d">Plot 2D</string>
-    <string name="result_plot3d">Plot 3D</string>
     <string name="result_plot_edit">Choose the variables of the plot, then send it.</string>
 
     <string name="simp_ratsimp">Simplify</string>

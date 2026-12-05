@@ -126,7 +126,10 @@ Current maintainer: **Michael Quellmalz**.
   setting); tap one to see it whole and to zoom, share, copy or save it as
   PNG. wxMaxima's `wxplot2d`, `wxdraw2d`, … work as well. A plot
   command without `;` or `$` gets `$`, so only the plot is shown (as in
-  wxMaxima).
+  wxMaxima). So do loops (`for … do …`, unless they `return` a value) and
+  `print` and commands that only print something and return `done` or `false`
+  (`kill`, `display`, `disp`, `declare`, `remove`, `grind`, `tex`,
+  `printf(true, …)`, `example`, `demo`, `closefile`).
 * Function templates from the suggestions (like wxMaxima): picking
   `integrate` inserts `integrate(expr, x)`, the argument names to be
   replaced; the suggestions show the argument lists from the manual.
@@ -137,7 +140,7 @@ Current maintainer: **Michael Quellmalz**.
   background. Exported images stay light.
 * Very long results are not typeset unless asked, to keep the app fast.
 * The session's commands can be exported as a wxMaxima `.wxm` file; `.wxm`
-  files load with "Load script file". The worksheet can be exported as a
+  files load with "Open". The worksheet can be exported as a
   web page or printed (or saved as PDF).
 * The worksheet is kept when Android closes the app (`worksheet.json` in
   the app's files) and shown again on the next start; Quit forgets it.
