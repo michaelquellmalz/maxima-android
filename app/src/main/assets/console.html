@@ -47,6 +47,26 @@
       typeset: false,
       ready: function () {
         MathJax.startup.defaultReady();
+        // Results come from Maxima, i.e. also from scripts and files of
+        // others: TeX such as \href{javascript:...}, \style{...} or
+        // \class{...} must not put links, styles or page classes into the
+        // worksheet (like MathJax's "safe" extension, which is not bundled).
+        MathJax.startup.document.inputJax.forEach(function (jax) {
+          jax.postFilters.add(function (args) {
+            // args.data: the TeX parser's options; .root: the MathML tree
+            var root = args.data.walkTree ? args.data : args.data.root;
+            if (!root) return;
+            root.walkTree(function (node) {
+              var a = node.attributes;
+              if (!a) return;
+              ['href', 'style'].forEach(function (k) { if (a.get(k) !== undefined) a.unset(k); });
+              ['class', 'id'].forEach(function (k) {
+                var v = a.get(k);
+                if (v !== undefined && !/^(mjx-[-\w.]*\s*)+$/.test(String(v))) a.unset(k);
+              });
+            });
+          }, -1);
+        });
         MathJax.startup.promise.then(function () { moa.mathReady(); });
       }
     }

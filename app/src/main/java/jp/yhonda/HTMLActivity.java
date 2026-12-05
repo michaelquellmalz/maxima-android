@@ -19,7 +19,6 @@
 package jp.yhonda;
 
 import android.annotation.SuppressLint;
-import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -137,11 +136,10 @@ public class HTMLActivity extends AppCompatActivity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if ("file".equals(uri.getScheme())) return false;
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (android.content.ActivityNotFoundException ignored) {
-                }
+                // The app's own pages (About, licences) open here; web and
+                // mail links in another app; anything else not at all.
+                if (uri.toString().startsWith("file:///android_asset/")) return false;
+                Platform.openLink(HTMLActivity.this, uri);
                 return true;
             }
         });

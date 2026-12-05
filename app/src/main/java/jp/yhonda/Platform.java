@@ -127,6 +127,27 @@ public final class Platform {
     }
 
     /**
+     * Opens a web or mail link from a page (worksheet, manual, About) in
+     * another app. Other kinds of links (intent:, content:, file:, tel:, …)
+     * are ignored: results and manual pages may contain links that someone
+     * else wrote, and they must not start arbitrary activities.
+     * Returns false if the link was not opened.
+     */
+    public static boolean openLink(Context c, android.net.Uri uri) {
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(java.util.Locale.ROOT);
+        if (!scheme.equals("https") && !scheme.equals("http") && !scheme.equals("mailto")) return false;
+        android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .addCategory(android.content.Intent.CATEGORY_BROWSABLE);
+        if (!(c instanceof Activity)) i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            c.startActivity(i);
+            return true;
+        } catch (android.content.ActivityNotFoundException e) {
+            return false;
+        }
+    }
+
+    /**
      * Call before setContentView: the window is drawn edge to edge on every
      * Android version (Android 15+ always does this), with light status bar
      * icons over the app bar.

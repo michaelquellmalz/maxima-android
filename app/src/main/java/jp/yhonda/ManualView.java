@@ -7,7 +7,6 @@ package jp.yhonda;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
@@ -255,10 +254,7 @@ final class ManualView {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (uri.toString().startsWith(ASSET_URL)) return false;
-                try {
-                    activity.startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (android.content.ActivityNotFoundException ignored) {
-                }
+                Platform.openLink(activity, uri);
                 return true;
             }
         });

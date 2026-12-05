@@ -58,6 +58,9 @@ public final class MaximaSession {
     private static final char MATH_END = '\u0003';
     private static final char HELP_START = '\u0005';
     private static final char PLOT_START = '\u0006';
+    /** Names init.lisp gives to plots: plot-<pid>-<n>.svg. */
+    private static final java.util.regex.Pattern PLOT_NAME =
+            java.util.regex.Pattern.compile("plot-\\d+-\\d+\\.svg");
     /** Larger plots are not shown in the worksheet (only on request). */
     static final long MAX_INLINE_PLOT = 4L * 1024 * 1024;
     private static final char FIELD_SEP = '\u001f';
@@ -287,6 +290,19 @@ public final class MaximaSession {
     /** Reads the plot here (not on the main thread) and passes it on. */
     private void emitPlot(String path) {
         final File svg = new File(path.trim());
+        // Only plots that init.lisp moved to plots/ are shown: any program
+        // run in Maxima can print the marker, and the app must not be made
+        // to show, share or later delete another of its files.
+        try {
+            File dir = new File(context.getFilesDir(), "plots").getCanonicalFile();
+            File f = svg.getCanonicalFile();
+            if (!dir.equals(f.getParentFile()) || !PLOT_NAME.matcher(f.getName()).matches()) {
+                Log.w(TAG, "ignored plot outside plots/: " + path);
+                return;
+            }
+        } catch (IOException e) {
+            return;
+        }
         String url = null;
         long size = svg.length();
         if (size > 0 && size <= MAX_INLINE_PLOT) {
