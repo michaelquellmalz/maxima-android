@@ -373,6 +373,12 @@
       var long = tex.length > LONG_TEX;
       if (long) showLong(r, math, fallback);
       appending(function () {
+        // results of one command (disp in a loop, …): no empty line between
+        var s = sheet(), last = s.lastChild, prev = last && last.previousSibling;
+        if (last && last.nodeType === 3 && last.data === '\n'
+            && prev && prev.className === 'result') {
+          s.removeChild(last);
+        }
         endLine();
         sheet().appendChild(div);
       });
