@@ -52,7 +52,7 @@ fi
 
 DOC=$WORK/doc-maxima
 rm -rf "$DOC"; cp -a "$MAX_SRC" "$DOC"; cd "$DOC"
-./configure --enable-ecl >/dev/null
+git_found=false ./configure --enable-ecl >/dev/null   # (see build-engine.sh)
 
 # The release tarball may contain a stale index.html, which would make
 # "make index.html" think the manual is already built.

@@ -197,7 +197,10 @@ HOST_MAX=$WORK/host-maxima
 if [ ! -e "$HOST_MAX/src/binary-ecl/maxima" ]; then
   log "3/4 Building Maxima for the build machine"
   rm -rf "$HOST_MAX"; cp -a "$MAX_SRC" "$HOST_MAX"; cd "$HOST_MAX"
-  ./configure --prefix="$HPREFIX" --enable-ecl
+  # git_found=false: Maxima's configure takes its version from "git
+  # describe" if that works, and in our checkout on a tag it would give
+  # this app's tag (v4.0.0) instead of Maxima's version.
+  git_found=false ./configure --prefix="$HPREFIX" --enable-ecl
   make -C src
 fi
 if [ -n "$HOST_ONLY" ]; then
@@ -211,7 +214,7 @@ log "4/4 Cross-compiling Maxima for Android ($ABI)"
 if [ ! -d "$TGT_MAX" ]; then
   cp -a "$MAX_SRC" "$TGT_MAX"
   cd "$TGT_MAX"
-  ./configure --prefix=/maxima --enable-ecl
+  git_found=false ./configure --prefix=/maxima --enable-ecl
 fi
 cd "$TGT_MAX"
 
