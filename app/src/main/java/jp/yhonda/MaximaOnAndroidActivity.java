@@ -112,7 +112,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     // the worksheet's content, saved for the next start (WorksheetLog)
     private WorksheetLog worksheet;
-    private boolean replaying;   // showing the saved worksheet: not recorded again
+    // the worksheet of the last run, whose commands can be run again
+    private WorksheetLog previous;
+    private boolean resumeOffered;  // the banner offering it is shown
+    private final List<String> resumeQueue = new ArrayList<>();
+    private boolean resuming;       // running them: packages are loaded without asking
     private static final java.util.Set<String> RECORDED = new java.util.HashSet<>(
             java.util.Arrays.asList("moa.input", "moa.result", "moa.text", "moa.note",
                     "moa.prompt", "moa.newSession"));
@@ -159,15 +163,17 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         updateTitle();
 
         // plots of earlier sessions, except those of the saved worksheet
-        worksheet = WorksheetLog.load(getFilesDir());
+        previous = WorksheetLog.previous(getFilesDir());
+        worksheet = new WorksheetLog();
         deleteUnusedPlots(worksheet.plotFiles());
+        resumeOffered = !previous.inputs().isEmpty();
         history = new CommandHistory(this);
 
         registerLaunchers();
         setUpWebView();
         setUpInput();
         setUpManualPane();
-        restoreWorksheet();
+        setUpResumeBanner();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -374,6 +380,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         attachWorksheet();
         setUpInput();
         setUpManualPane();
+        setUpResumeBanner();
         if (paneWeb != null) {
             ((FrameLayout) findViewById(R.id.manualContainer)).addView(paneWeb,
                     new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -397,12 +404,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     /** Calls a function of the page with string/number arguments. */
     private void js(String function, Object... args) {
-        if (worksheet != null && !replaying) {
+        if (worksheet != null) {
             if (RECORDED.contains(function)) {
                 Object[] call = new Object[args.length + 1];
                 call[0] = function;
                 System.arraycopy(args, 0, call, 1, args.length);
-                if (function.equals("moa.input")) worksheet.release();
                 worksheet.add(call);
             } else if (function.equals("moa.clear")) {
                 worksheet.clear();
@@ -497,8 +503,20 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             }
             return false;
         });
-        // Hardware keyboard: Enter runs the command, Shift+Enter is a newline.
+        // Hardware keyboard: Enter runs the command, Shift+Enter is a newline;
+        // ↑ and ↓ in the first or last line step through the command history.
         editText.setOnKeyListener((v, keyCode, event) -> {
+            if ((keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
+                    && !editText.isPopupShowing() && editText.getLayout() != null) {
+                boolean up = keyCode == KeyEvent.KEYCODE_DPAD_UP;
+                android.text.Layout layout = editText.getLayout();
+                int line = layout.getLineForOffset(Math.max(0, editText.getSelectionEnd()));
+                if (line != (up ? 0 : layout.getLineCount() - 1)) return false;
+                if (event.getAction() == KeyEvent.ACTION_DOWN && extraKeys != null) {
+                    extraKeys.showHistory(up);
+                }
+                return true;
+            }
             if (keyCode != KeyEvent.KEYCODE_ENTER && keyCode != KeyEvent.KEYCODE_NUMPAD_ENTER) {
                 return false;
             }
@@ -640,6 +658,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         String cmd = editText.getText().toString();
         if (cmd.trim().isEmpty()) return;
         if (!send(cmd)) return;
+        hideResumeBanner();
         editText.setText("");
         // ready for the next command (some keyboards close after "send")
         focusInput();
@@ -650,11 +669,15 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
      * .wxm export), leaving the input field as it is.
      */
     private boolean send(String cmd) {
+        return send(cmd, true);
+    }
+
+    private boolean send(String cmd, boolean toHistory) {
         if (session == null || !session.isRunning()) {
             Toast.makeText(this, R.string.toast_not_running, Toast.LENGTH_SHORT).show();
             return false;
         }
-        history.add(cmd);
+        if (toHistory) history.add(cmd);
         cmd = addTerminator(cmd);
         sessionInputs.add(cmd);
         js("moa.input", cmd);
@@ -734,6 +757,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     // ------------------------------------------------------------ Maxima
 
     private void startMaxima() {
+        stopResuming();
         if (!Platform.maximaExecutable(this).exists()) {
             showStartupError(getString(R.string.error_no_engine));
             return;
@@ -762,6 +786,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     }
 
     private void interruptMaxima() {
+        stopResuming();
         if (session == null || !session.interrupt()) {
             Toast.makeText(this, R.string.toast_cannot_interrupt, Toast.LENGTH_LONG).show();
         }
@@ -808,13 +833,14 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         }
         js("moa.prompt", prompt);
         updateBusy();
+        if (resuming) sendNextResumed();
     }
 
     @Override
     public void onExit(Integer exitCode) {
         updateBusy();
         if (session != null && session.quitRequested()) {
-            forgetWorksheet();
+            worksheet.saveAsync(getFilesDir());
             finishAndRemoveTask();
             return;
         }
@@ -875,11 +901,9 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     @Override
     public void onAnimation(String variable, double fps, List<String> values,
                             List<File> svgs, List<String> dataUrls) {
-        if (!replaying) {
-            JSONArray names = new JSONArray();
-            for (File f : svgs) names.put(f.getName());
-            worksheet.add("animation", variable, fps, new JSONArray(values), names);
-        }
+        JSONArray names = new JSONArray();
+        for (File f : svgs) names.put(f.getName());
+        worksheet.add("animation", variable, fps, new JSONArray(values), names);
         int first = plots.size();
         plots.addAll(svgs);
         JSONArray urls = new JSONArray();
@@ -911,6 +935,10 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             }
             asked.answerLoad(load);
         };
+        if (resuming) { // it was loaded in the previous run
+            answer.accept(true);
+            return;
+        }
         loadDialog = new MaterialAlertDialogBuilder(this)
                 .setTitle(getString(R.string.load_package_title, pkg))
                 .setMessage(function.equals(pkg)
@@ -931,61 +959,52 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         }
     }
 
-    /**
-     * Shows the worksheet saved when the app was last in the background
-     * (Android may have ended it since). Maxima starts afresh, so the labels
-     * of these results are void, as after "Restart Maxima".
-     */
-    private void restoreWorksheet() {
-        if (worksheet.isEmpty()) return;
-        File dir = new File(getFilesDir(), "plots");
-        replaying = true;
-        try {
-            List<JSONArray> entries = new ArrayList<>(worksheet.entries());
-            // the prompt the old session was waiting at is not part of it
-            if (!entries.isEmpty()
-                    && entries.get(entries.size() - 1).optString(0).equals("moa.prompt")) {
-                entries.remove(entries.size() - 1);
-            }
-            for (JSONArray e : entries) {
-                String f = e.optString(0);
-                if (f.equals("plot")) {
-                    File svg = new File(dir, e.optString(1));
-                    plots.add(svg);
-                    String url = MaximaSession.dataUrl(svg);
-                    js("moa.plot", plots.size() - 1, url == null ? "" : url,
-                            getString(svg.exists() ? R.string.plot_too_large : R.string.plot_removed),
-                            getString(R.string.plot_removed));
-                } else if (f.equals("animation")) {
-                    JSONArray vals = e.optJSONArray(3), names = e.optJSONArray(4);
-                    if (vals == null || names == null) continue;
-                    List<String> values = new ArrayList<>();
-                    List<File> svgs = new ArrayList<>();
-                    List<String> urls = new ArrayList<>();
-                    for (int i = 0; i < names.length() && i < vals.length(); i++) {
-                        File svg = new File(dir, names.optString(i));
-                        values.add(vals.optString(i));
-                        svgs.add(svg);
-                        urls.add(MaximaSession.dataUrl(svg));
-                    }
-                    onAnimation(e.optString(1), e.optDouble(2, 2), values, svgs, urls);
-                } else if (f.startsWith("moa.")) {
-                    Object[] args = new Object[e.length() - 1];
-                    for (int i = 1; i < e.length(); i++) args[i - 1] = e.opt(i);
-                    if (f.equals("moa.input") && args.length > 0) sessionInputs.add(String.valueOf(args[0]));
-                    js(f, args);
-                }
-            }
-        } finally {
-            replaying = false;
+    /** The banner offering to continue the previous worksheet. */
+    private void setUpResumeBanner() {
+        View banner = findViewById(R.id.resumeBanner);
+        if (!resumeOffered) {
+            banner.setVisibility(View.GONE);
+            return;
         }
-        worksheet.hold();
-        js("moa.note", getString(R.string.worksheet_restored) + "\n");
+        int n = previous.inputs().size();
+        ((TextView) findViewById(R.id.resumeText)).setText(
+                getResources().getQuantityString(R.plurals.resume_text, n, n));
+        findViewById(R.id.resumeB).setOnClickListener(v -> resumePrevious());
+        findViewById(R.id.resumeClose).setOnClickListener(v -> hideResumeBanner());
+        banner.setVisibility(View.VISIBLE);
     }
 
-    /** Forgets the saved worksheet: the user ends the session (Quit). */
-    private void forgetWorksheet() {
-        worksheet.deleteSaved(getFilesDir());
+    private void hideResumeBanner() {
+        if (!resumeOffered) return;
+        resumeOffered = false;
+        findViewById(R.id.resumeBanner).setVisibility(View.GONE);
+    }
+
+    /**
+     * Runs the commands of the previous worksheet again, one at each prompt,
+     * so that its variables and functions are defined again.
+     */
+    private void resumePrevious() {
+        hideResumeBanner();
+        resumeQueue.clear();
+        resumeQueue.addAll(previous.inputs());
+        resuming = true;
+        if (started && session != null && session.isRunning() && !session.isBusy()) {
+            sendNextResumed();
+        } // else at the next prompt
+    }
+
+    private void sendNextResumed() {
+        if (resumeQueue.isEmpty()) {
+            resuming = false;
+            return;
+        }
+        if (!send(resumeQueue.remove(0), false)) stopResuming();
+    }
+
+    private void stopResuming() {
+        resumeQueue.clear();
+        resuming = false;
     }
 
     @Override
@@ -1072,16 +1091,22 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
      * was used, the saved session (srestore).
      */
     private void showOpenMenu() {
-        if (!new File(getFilesDir(), "saveddata").isFile()) {
+        boolean saved = new File(getFilesDir(), "saveddata").isFile();
+        int n = previous.inputs().size();
+        if (!saved && n == 0) {
             openScriptLauncher.launch(new String[]{"*/*"});
             return;
         }
-        new MenuList()
-                .item(getString(R.string.open_file), null,
-                        () -> openScriptLauncher.launch(new String[]{"*/*"}))
-                .item(getString(R.string.open_saved_session), "srestore()",
-                        () -> runCommand("srestore();"))
-                .show(this, getString(R.string.menu_open), null);
+        MenuList m = new MenuList().item(getString(R.string.open_file), null,
+                () -> openScriptLauncher.launch(new String[]{"*/*"}));
+        if (n > 0) {
+            m.item(getString(R.string.open_previous), String.valueOf(n), this::resumePrevious);
+        }
+        if (saved) {
+            m.item(getString(R.string.open_saved_session), "srestore()",
+                    () -> runCommand("srestore();"));
+        }
+        m.show(this, getString(R.string.menu_open), null);
     }
 
     /** The Export button: the worksheet as .wxm, as a web page, or printed. */
@@ -1149,7 +1174,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
 
     /**
      * Puts a command into the input for changes before sending. What was
-     * typed there goes into the history (↑ brings it back).
+     * typed there goes into the history (a keyboard's ↑ brings it back).
      */
     private void editCommand(String template) {
         String old = editText.getText().toString();
@@ -1777,7 +1802,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     }
 
     private void quit() {
-        forgetWorksheet();
+        worksheet.saveAsync(getFilesDir());
         if (session != null && session.isRunning()) {
             session.send("quit();");
             // in case Maxima does not react

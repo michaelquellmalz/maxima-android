@@ -1,8 +1,8 @@
 First release of the revived app:
-• Maxima 5.50.0 on ECL 26.5.5, gnuplot 6.0.6, all built from source
+• Maxima 5.50.0, ECL 26.5.5 and gnuplot 6.0.6, built from source
 • Rewritten for Android 7 to 16, phones and tablets, light and dark theme
-• Formulas with MathJax 4, long results broken across lines
-• Plots in the worksheet; zoom, share and save them
+• Formulas with MathJax 4; tap a result to simplify, plot or copy it
+• Plots and animations in the worksheet
 • Offline manual with search and runnable examples
-• Extra keys, command history, function suggestions and templates
-• wxMaxima .wxm export and import
+• Extra keys, function templates, packages loaded on demand
+• Continue the previous worksheet; open and export .wxm, web page, PDF

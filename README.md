@@ -19,12 +19,12 @@ Current maintainer: **Michael Quellmalz**.
 * **Plots and animations in the worksheet:** `plot2d`, `plot3d`, `draw`,
   wxMaxima's `wxplot2d`, `with_slider`, `wxanimate` and statistics plots.
   Tap a plot to zoom, share or save it.
-* **Input made for touch:** extra keys, command history, function
+* **Input made for touch:** extra keys, function
   suggestions with templates, automatic brackets, and templates (Σ) for
   plots, calculus and equations.
 * **The reference manual, offline,** with examples you can run; `? name`
   opens a function's entry.
-* **The worksheet stays** when Android closes the app.
+* **Continue where you left off:** the last worksheet is run again on request.
 * **Files:** open `.mac` and `.wxm` files; export as `.wxm`, web page or PDF.
 * **Light and dark theme;** phones and tablets; Android 7 to 16 on 64-bit
   ARM (x86_64 can be built too).

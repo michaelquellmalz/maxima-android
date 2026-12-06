@@ -18,7 +18,7 @@ body {
   line-height: 1.35;
 }
 .prompt {
-  color: #b00;
+  color: #8d6262; /* red-grey: visible, not dominant */
 }
 .note {
   color: #5f6368;
@@ -26,7 +26,7 @@ body {
   font-size: 0.8em;
 }
 .input {
-  color: #00c;
+  color: #1b5bc6; /* the app's blue */
   font-weight: bold;
   cursor: pointer;
 }
@@ -44,7 +44,7 @@ body {
 }
 .result .label {
   flex: none;
-  color: #b00;
+  color: #8d6262; /* red-grey: visible, not dominant */
   font-family: monospace;
   font-size: 0.95em;
   margin-right: 0.6em;
@@ -70,8 +70,8 @@ body {
 /* Dark theme (the app sets the class; formulas are drawn in the text
    colour, so they follow). */
 html.dark, html.dark body { background: #121212; color: #e3e3e3; }
-html.dark .prompt, html.dark .result .label { color: #ff8a80; }
-html.dark .input { color: #8ab4ff; }
+html.dark .prompt, html.dark .result .label { color: #c9a0a0; }
+html.dark .input { color: #afc6ff; }
 html.dark .input:active, html.dark .result:active, html.dark .result.selected { background: #2a3550; }
 html.dark .long, html.dark .note { color: #9aa0a6; }
 html.dark { color-scheme: dark; }

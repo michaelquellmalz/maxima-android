@@ -6,8 +6,8 @@
     <color name="keys_background">#1E1F22</color>
     <color name="key_text">#E3E3E3</color>
     <color name="divider">#3C4043</color>
-    <color name="key_toggle">#2B3340</color>
-    <color name="key_toggle_border">#7D8590</color>
+    <color name="key_face">#3C3D41</color>
+    <color name="key_function">#2B2C30</color>
 
     <!-- Material 3 colour scheme (dark) -->
     <color name="m3_primary">#AFC6FF</color>

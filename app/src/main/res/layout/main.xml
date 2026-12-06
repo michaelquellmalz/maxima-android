@@ -23,6 +23,45 @@
             android:layout_weight="1"
             android:orientation="vertical">
 
+            <!-- After a start: offers to continue the previous worksheet -->
+            <LinearLayout
+                android:id="@+id/resumeBanner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/keys_background"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/resumeText"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textColor="@color/key_text" />
+
+                <Button
+                    android:id="@+id/resumeB"
+                    style="@style/Widget.Material3.Button.TonalButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:text="@string/resume_continue" />
+
+                <ImageButton
+                    android:id="@+id/resumeClose"
+                    style="?attr/borderlessButtonStyle"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:contentDescription="@string/resume_dismiss"
+                    android:minWidth="48dp"
+                    android:src="@drawable/ic_close"
+                    app:tint="@color/key_text" />
+            </LinearLayout>
+
             <!-- The worksheet scrolls inside the WebView itself, so only the visible
                  part of a long session is rendered. The WebView is created
                  in code and kept when the layout is rebuilt (light/dark). -->

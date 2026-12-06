@@ -1,20 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The key that opens the second row of extra keys: a rounded button, so
-     that it is not mistaken for a character key. -->
+<!-- The key that opens the second row of extra keys: in the accent colour,
+     so that it is not mistaken for a character key. -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
     android:color="@color/divider">
     <item>
         <inset
-            android:insetLeft="4dp"
-            android:insetTop="7dp"
-            android:insetRight="4dp"
-            android:insetBottom="7dp">
+            android:insetLeft="2dp"
+            android:insetTop="4dp"
+            android:insetRight="2dp"
+            android:insetBottom="4dp">
             <shape android:shape="rectangle">
-                <corners android:radius="16dp" />
-                <solid android:color="@color/key_toggle" />
-                <stroke
-                    android:width="1dp"
-                    android:color="@color/key_toggle_border" />
+                <corners android:radius="6dp" />
+                <solid android:color="@color/m3_primary_container" />
             </shape>
         </inset>
     </item>

@@ -7,7 +7,7 @@
 <li><b>Full Maxima 5.50</b> with its share packages, running on the device.</li>
 <li><b>Typeset results</b> as in a textbook (MathJax); long ones are broken across lines. Tap a result to simplify or plot it, to copy it as Maxima input, as LaTeX or as an image, or to share or save it.</li>
 <li><b>Plots in the worksheet</b>: plot2d, plot3d, draw2d, draw3d (and wxMaxima's wxplot2d, wxdraw2d, …) appear right below the command. Tap a plot to zoom it, or to share, copy or save it.</li>
-<li><b>Input made for touch</b>: an extra key row with brackets, operators, cursor keys and the command history; function suggestions with their arguments; wxMaxima-style templates (picking integrate gives integrate(expr, x)); brackets closed automatically.</li>
+<li><b>Input made for touch</b>: extra keys with brackets, operators and cursor keys; function suggestions with their arguments; wxMaxima-style templates (picking integrate gives integrate(expr, x)); brackets closed automatically.</li>
 <li><b>Templates</b> for plots, calculus, equations and algebra, inspired by wxMaxima's dialogs.</li>
 <li><b>The complete reference manual, offline</b>, with formulas and examples: tap an example to run it. Search by function name or text; "? name" opens a function's entry. On tablets the manual opens beside the worksheet.</li>
 <li><b>wxMaxima files</b>: export the session's commands as a .wxm file; load .wxm files and Maxima scripts.</li>

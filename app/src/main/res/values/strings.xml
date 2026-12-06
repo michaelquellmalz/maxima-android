@@ -80,6 +80,7 @@
     <string name="menu_open">Open…</string>
     <string name="open_file">Script or wxMaxima file (.mac, .wxm)…</string>
     <string name="open_saved_session">Saved session</string>
+    <string name="open_previous">Previous worksheet (run again)</string>
     <string name="menu_manual">Manual</string>
     <string name="menu_quit">Quit</string>
     <string name="menu_session">Session</string>
@@ -94,7 +95,12 @@
     <string name="new_worksheet_message">Save the commands of this worksheet first? They are saved as a wxMaxima file (.wxm), which Open runs again. Maxima starts afresh for the new worksheet.</string>
     <string name="new_worksheet_save">Save</string>
     <string name="new_worksheet_discard">Don\'t save</string>
-    <string name="worksheet_restored">The worksheet as it was when the app was closed. Maxima has started again: variables and functions defined above are not known any more.</string>
+    <plurals name="resume_text">
+        <item quantity="one">Continue the previous worksheet? Its command is run again.</item>
+        <item quantity="other">Continue the previous worksheet? Its %d commands are run again.</item>
+    </plurals>
+    <string name="resume_continue">Continue</string>
+    <string name="resume_dismiss">Start anew</string>
     <string name="toast_nothing_to_export">No commands to export yet.</string>
     <string name="toast_exported">Exported.</string>
     <string name="toast_export_failed">Could not write the file.</string>
@@ -196,8 +202,6 @@
     <string name="key_newline">New line</string>
     <string name="key_left">Cursor left</string>
     <string name="key_right">Cursor right</string>
-    <string name="key_up">Previous command</string>
-    <string name="key_down">Next command</string>
     <string name="key_more">More keys</string>
     <string name="key_fewer">Fewer keys</string>
 

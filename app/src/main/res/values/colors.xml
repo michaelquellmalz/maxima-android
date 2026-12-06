@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="primary">#2979ff</color>
-    <color name="toolbar">@color/primary</color>
+    <color name="toolbar">@color/m3_primary</color>
     <color name="sheet_background">#FFFFFF</color>
     <color name="keys_background">#F1F3F4</color>
     <color name="key_text">#202124</color>
     <color name="divider">#DADCE0</color>
-    <color name="key_toggle">#E3E8F0</color>
-    <color name="key_toggle_border">#9AA0A6</color>
+    <color name="key_face">#FFFFFF</color>
+    <color name="key_function">#D3D7DE</color>
 
     <!-- Material 3 colour scheme (light), from the blue of the app bar -->
     <color name="m3_primary">#1B5BC6</color>

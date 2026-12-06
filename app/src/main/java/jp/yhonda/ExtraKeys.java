@@ -19,6 +19,8 @@ package jp.yhonda;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.text.Editable;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -46,19 +48,20 @@ final class ExtraKeys {
      * row; on wider screens further keys move up into it while they fit.
      */
     private static final String[][] KEYS = {
-            {"(", "("}, {")", ")"}, {"+", "+"}, {"−", "-"}, {"*", "*"}, {"/", "/"},
-            {"^", "^"}, {"=", "="},
-            {"[", "["}, {"]", "]"}, {":", ":"}, {";", ";"}, {",", ","}, {"↵", "\n"},
+            {"+", "+"}, {"−", "-"}, {"*", "*"}, {"/", "/"}, {"^", "^"}, {"=", "="},
+            {"(", "("}, {")", ")"}, {"[", "["}, {"]", "]"}, {":", ":"}, {";", ";"}, {",", ","}, {"↵", "\n"},
             {"$", "$"}, {"'", "'"}, {"\"", "\""}, {"%", "%"},
             {"π", "%pi"}, {"e", "%e"}, {"i", "%i"}, {"√", "sqrt(|)"}, {"∞", "inf"},
             {"_", "_"}, {"!", "!"}, {"<", "<"}, {">", ">"}, {"#", "#"},
             {"{", "{"}, {"}", "}"},
     };
-    private static final int FIRST_ROW = 8;
+    private static final int FIRST_ROW = 10;
     /** Width a first-row key should have before another one is moved up. */
     private static final int MIN_KEY_DP = 44;
-    /** The "more" key and the four cursor keys. */
-    private static final int FIXED_KEYS = 5;
+    /** Height of a key, its box included (with a margin around the box). */
+    private static final int KEY_HEIGHT_DP = 44;
+    /** The "more" key and the two cursor keys. */
+    private static final int FIXED_KEYS = 3;
     private static final String PREF_MORE = "extra_keys_more";
 
     interface History {
@@ -104,24 +107,18 @@ final class ExtraKeys {
             });
             showMore(toggle, moreContainer, prefs.getBoolean(PREF_MORE, false));
             mainRow.addView(equalWidth(toggle));
-            toggle.setBackgroundResource(R.drawable.key_toggle_background);
         } else {
             moreContainer.setVisibility(View.GONE); // everything is in the first row
         }
-        // a thin line between the characters and the cursor keys
-        View separator = new View(c);
-        separator.setBackgroundColor(ContextCompat.getColor(c, R.color.key_toggle_border));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                Math.max(1, dp(c, 1)), LinearLayout.LayoutParams.MATCH_PARENT);
-        lp.topMargin = lp.bottomMargin = dp(c, 8);
-        lp.leftMargin = lp.rightMargin = dp(c, 2);
-        mainRow.addView(separator, lp);
-        mainRow.addView(equalWidth(makeKey(c, "←", v -> moveCursor(-1),
-                v -> { edit.setSelection(0); return true; }, R.string.key_left)));
-        mainRow.addView(equalWidth(makeKey(c, "↑", v -> showHistory(true), null, R.string.key_up)));
-        mainRow.addView(equalWidth(makeKey(c, "↓", v -> showHistory(false), null, R.string.key_down)));
-        mainRow.addView(equalWidth(makeKey(c, "→", v -> moveCursor(1),
-                v -> { edit.setSelection(edit.length()); return true; }, R.string.key_right)));
+        // cursor keys: darker, like the keyboard's own function keys
+        TextView left = makeKey(c, "", v -> moveCursor(-1),
+                v -> { edit.setSelection(0); return true; }, R.string.key_left);
+        setIcon(left, R.drawable.key_function_background, R.drawable.ic_key_left);
+        mainRow.addView(equalWidth(left));
+        TextView right = makeKey(c, "", v -> moveCursor(1),
+                v -> { edit.setSelection(edit.length()); return true; }, R.string.key_right);
+        setIcon(right, R.drawable.key_function_background, R.drawable.ic_key_right);
+        mainRow.addView(equalWidth(right));
 
         moreRow.removeAllViews();
         for (int i = first; i < KEYS.length; i++) {
@@ -137,9 +134,23 @@ final class ExtraKeys {
 
     private static void showMore(TextView toggle, View moreContainer, boolean open) {
         moreContainer.setVisibility(open ? View.VISIBLE : View.GONE);
-        toggle.setText(open ? "▴" : "▾");
+        // in the accent colour, so that it is not mistaken for a character key
+        setIcon(toggle, R.drawable.key_toggle_background,
+                open ? R.drawable.ic_key_less : R.drawable.ic_key_more);
         toggle.setContentDescription(toggle.getContext().getString(
                 open ? R.string.key_fewer : R.string.key_more));
+    }
+
+    /** A key showing an icon in the middle of its box (not text). */
+    private static void setIcon(TextView key, int background, int icon) {
+        Context c = key.getContext();
+        LayerDrawable d = new LayerDrawable(new Drawable[]{
+                ContextCompat.getDrawable(c, background), ContextCompat.getDrawable(c, icon)});
+        int size = dp(c, 22);
+        d.setLayerSize(1, size, size);
+        d.setLayerGravity(1, Gravity.CENTER);
+        key.setText("");
+        key.setBackground(d);
     }
 
     /** Lets a key of the first row take an equal share of its width. */
@@ -163,11 +174,9 @@ final class ExtraKeys {
         key.setTextSize(TypedValue.COMPLEX_UNIT_SP, label.length() > 2 ? 15 : 19);
         key.setTextColor(ContextCompat.getColor(c, R.color.key_text));
         key.setMinWidth(dp(c, 40));
-        key.setMinHeight(dp(c, 40));
+        key.setMinHeight(dp(c, KEY_HEIGHT_DP));
         key.setPadding(dp(c, 6), 0, dp(c, 6), 0);
-        TypedValue tv = new TypedValue();
-        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true);
-        key.setBackgroundResource(tv.resourceId);
+        key.setBackgroundResource(R.drawable.key_background); // a box
         key.setClickable(true);
         // keep the focus (and the soft keyboard) in the input field
         key.setFocusable(false);
@@ -180,7 +189,7 @@ final class ExtraKeys {
         if (longClick != null) key.setOnLongClickListener(longClick);
         if (description != 0) key.setContentDescription(c.getString(description));
         key.setLayoutParams(new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, dp(c, 40)));
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(c, KEY_HEIGHT_DP)));
         return key;
     }
 
@@ -204,7 +213,8 @@ final class ExtraKeys {
         edit.setSelection(Math.max(0, Math.min(edit.length(), pos)));
     }
 
-    private void showHistory(boolean older) {
+    /** The previous or next command of the history (a hardware keyboard's ↑ ↓). */
+    void showHistory(boolean older) {
         String s = older ? history.previous(edit.getText().toString()) : history.next();
         if (s != null) {
             closer.quietly(() -> edit.setText(s));

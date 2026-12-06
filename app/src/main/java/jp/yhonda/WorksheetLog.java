@@ -44,12 +44,13 @@ import java.util.concurrent.Executors;
  * (["moa.input", command], ["moa.result", label, tex, text], ...; plots as
  * ["plot", file name] and ["animation", variable, fps, [values], [file
  * names]], their files staying in plots/). Saved when the app goes to the
- * background, so that the worksheet can be shown again after Android has
- * ended the app; Maxima itself starts afresh then.
+ * background; at the next start it becomes the previous worksheet, whose
+ * commands can be run again.
  */
 final class WorksheetLog {
     private static final String TAG = "MoA";
     private static final String FILE = "worksheet.json";
+    private static final String PREVIOUS = "previous-worksheet.json";
     /** Older entries are dropped beyond this many characters. */
     private static final long MAX_CHARS = 4_000_000;
 
@@ -58,33 +59,9 @@ final class WorksheetLog {
     private boolean changed;
     private static final ExecutorService saver = Executors.newSingleThreadExecutor();
 
-    // after a restore: the notice, start-up message and prompt are kept back
-    // until the first command, so that starts without one do not pile up
-    private List<JSONArray> held;
-
-    /** Keeps what is added from now on back, until {@link #release()}. */
-    void hold() {
-        held = new ArrayList<>();
-    }
-
-    /** Adds what was kept back by {@link #hold()}. */
-    void release() {
-        List<JSONArray> h = held;
-        held = null;
-        if (h != null) for (JSONArray e : h) addEntry(e);
-    }
-
     void add(Object... call) {
         JSONArray e = new JSONArray();
         for (Object o : call) e.put(o);
-        if (held != null) {
-            held.add(e);
-        } else {
-            addEntry(e);
-        }
-    }
-
-    private void addEntry(JSONArray e) {
         entries.addLast(e);
         chars += e.toString().length();
         while (chars > MAX_CHARS && entries.size() > 1) {
@@ -94,7 +71,6 @@ final class WorksheetLog {
     }
 
     void clear() {
-        held = null;
         entries.clear();
         chars = 0;
         changed = true;
@@ -140,13 +116,6 @@ final class WorksheetLog {
         });
     }
 
-    /** Forgets the saved worksheet (Quit). */
-    void deleteSaved(File dir) {
-        clear();
-        changed = false;
-        saver.execute(() -> new File(dir, FILE).delete());
-    }
-
     private String toJson() {
         StringBuilder sb = new StringBuilder("[");
         boolean first = true;
@@ -159,9 +128,40 @@ final class WorksheetLog {
     }
 
     /** The saved log, or an empty one. */
-    static WorksheetLog load(File dir) {
+    /** The commands of this worksheet, in order. */
+    List<String> inputs() {
+        List<String> list = new ArrayList<>();
+        for (JSONArray e : entries) {
+            if (e.optString(0).equals("moa.input")) list.add(e.optString(1));
+        }
+        return list;
+    }
+
+    /**
+     * At a start: the worksheet saved last becomes the previous worksheet,
+     * if it has commands (else the previous one stays). Returns it.
+     */
+    static WorksheetLog previous(File dir) {
+        try {
+            return saver.submit(() -> {
+                File f = new File(dir, FILE);
+                if (f.exists()) {
+                    if (!load(f).inputs().isEmpty()) {
+                        if (!f.renameTo(new File(dir, PREVIOUS))) Log.w(TAG, "could not keep the worksheet");
+                    } else {
+                        f.delete();
+                    }
+                }
+                return load(new File(dir, PREVIOUS));
+            }).get();
+        } catch (Exception e) {
+            Log.w(TAG, "could not read the previous worksheet", e);
+            return new WorksheetLog();
+        }
+    }
+
+    private static WorksheetLog load(File f) {
         WorksheetLog log = new WorksheetLog();
-        File f = new File(dir, FILE);
         if (!f.exists() || f.length() > 4 * MAX_CHARS) return log;
         try (InputStream in = new FileInputStream(f)) {
             byte[] data = new byte[(int) f.length()];

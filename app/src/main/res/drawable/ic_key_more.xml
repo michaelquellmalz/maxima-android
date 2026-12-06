@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Extra keys: open the second row (a chevron in a circle). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M12,3a9,9 0,1 0,0 18a9,9 0,1 0,0 -18z"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/m3_on_primary_container" />
+    <path
+        android:pathData="M8,10.5L12,14.5L16,10.5"
+        android:strokeWidth="1.8"
+        android:strokeColor="@color/m3_on_primary_container"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
