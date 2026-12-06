@@ -271,7 +271,26 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
+      - name: Private test key
+        # From the repository secrets TEST_KEYSTORE_BASE64 and
+        # TEST_KEYSTORE_PASSWORD (see RELEASING.md). Pull requests from forks
+        # do not get secrets: their APKs are signed with the public key and
+        # so do not install over real test builds. Tags must have the key.
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TEST_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/test.keystore"
+            echo "TEST_KEYSTORE_FILE=$RUNNER_TEMP/test.keystore" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "::error::No private test key (secret TEST_KEYSTORE_BASE64) for a pre-release"; exit 1
+          else
+            echo "::notice::No private test key: the APK is signed with the public key"
+          fi
+
       - name: Build test APK
+        env:
+          TEST_KEYSTORE_PASSWORD: ${{ secrets.TEST_KEYSTORE_PASSWORD }}
         # Maven Central sometimes refuses GitHub's runners with "429 Too Many
         # Requests" while Gradle downloads its plugins; wait and try again then.
         # (After one successful build the dependencies come from the cache.)

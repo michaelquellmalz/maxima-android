@@ -11,5 +11,7 @@ engine-out/
 # signing material must never be committed
 *.jks
 *.keystore
+*.p12
+*.b64
 keystore.properties
 !app/debug.keystore

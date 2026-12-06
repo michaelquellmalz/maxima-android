@@ -61,8 +61,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // A fixed, public test key so each test build can be installed over the
-    // previous one. It is NOT used for releases (those use a private key).
+    // Test builds from CI are signed with a private test key (repository
+    // secrets, see RELEASING.md), so that each installs over the previous
+    // one and nobody else can make one that does. Without it (local builds,
+    // pull requests) a fixed, public key. Neither is used for releases.
+    def testKeystore = System.getenv('TEST_KEYSTORE_FILE')
     signingConfigs {
         debug {
             storeFile = file('debug.keystore')
@@ -70,11 +73,19 @@ android {
             keyAlias = 'androiddebugkey'
             keyPassword = 'android'
         }
+        if (testKeystore) {
+            privateTest {
+                storeFile = file(testKeystore)
+                storePassword = System.getenv('TEST_KEYSTORE_PASSWORD')
+                keyAlias = 'maxima-test'
+                keyPassword = System.getenv('TEST_KEYSTORE_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         debug {
-            signingConfig = signingConfigs.debug
+            signingConfig = testKeystore ? signingConfigs.privateTest : signingConfigs.debug
         }
         release {
             minifyEnabled = false

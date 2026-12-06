@@ -16,8 +16,26 @@ So 4.0.1 is 40001 and 4.1.0 is 40100. Each release needs a larger
 **Test builds** from GitHub Actions are built with `-PtestBuild=<run number>`.
 They get the run number as `versionCode` and a name such as
 `4.0.0-test.57`. Each test build therefore installs over the previous one,
-and "Copy debug info" shows exactly which build it is. Test builds are
-signed with the public test key in `app/debug.keystore`.
+and "Copy debug info" shows exactly which build it is.
+
+## The test key
+
+CI signs test builds with a private test key, kept in two repository
+secrets (Settings › Secrets and variables › Actions):
+`TEST_KEYSTORE_BASE64` (the keystore in base64) and `TEST_KEYSTORE_PASSWORD`.
+The key's alias is `maxima-test`. Without the secrets (local builds, pull
+requests from forks) the public key in `app/debug.keystore` is used; a tag
+build fails without them. Keep a backup of the keystore and its password
+outside the repository: with a new key, testers have to reinstall.
+
+To make the key (once; keytool comes with any JDK):
+
+```sh
+keytool -genkeypair -keystore maxima-test.p12 -storetype PKCS12 \
+  -alias maxima-test -keyalg RSA -keysize 4096 -validity 12000 \
+  -dname "CN=Maxima on Android test builds"
+base64 -w0 maxima-test.p12 > maxima-test.b64   # paste into TEST_KEYSTORE_BASE64
+```
 
 Builds without `-PtestBuild` (F-Droid, local builds) use the release numbers.
 
