@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon in one colour, for themed icons (Android 13+): the M half transparent. Made by art/gen_icon.py. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M46.5,70.71L46.5,42.06L59.46,58.43L72.41,42.06L72.41,70.71"
+        android:strokeWidth="5.8"
+        android:strokeColor="#FF000000"
+        android:strokeAlpha="0.45"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M38.31,32.52C41.72,34.56 45.82,35.24 49.23,33.88M48.54,37.29C41.72,37.29 37.63,40.02 37.63,44.79C37.63,48.88 41.72,50.93 46.5,50.93C39.68,50.93 35.59,54.34 35.59,59.8C35.59,65.25 40.36,67.98 46.5,67.98C51.27,67.98 52.64,71.39 49.23,75.48"
+        android:strokeWidth="4.77"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

@@ -57,9 +57,47 @@ The F-Droid recipe should follow only plain release tags
 ## Building like F-Droid
 
 ```sh
-export ANDROID_NDK_HOME=/path/to/ndk
+export ANDROID_NDK_HOME=/path/to/ndk-r30   # CI: NDK_VERSION in build.yml
 bash engine/build-all.sh       # ECL, Maxima, gnuplot, manual -> engine-out/
 gradle assembleRelease         # unsigned APK in app/build/outputs/apk/release/
 ```
 
 The Debian packages needed are listed in `engine/build-all.sh`.
+
+For reproducible builds, the engine uses `SOURCE_DATE_EPOCH` (default: the
+time of the last commit) as Maxima's build date (`build_info()`) and as the
+file times in the asset zips. Not yet reproducible: build paths inside the
+compiled ECL code, and the versions of the Debian packages.
+
+## First F-Droid submission
+
+**Before submitting**
+- [ ] Signing: F-Droid's own key (simpler; the default) or reproducible
+  builds with our key. Switching later means users must reinstall.
+- [ ] Test an unsigned release APK, built as above, on a real phone.
+- [ ] Add `fastlane/metadata/android/en-US/images/icon.png` (512 px).
+- [x] Description, changelog and screenshots in `fastlane/`.
+- [x] No permissions, no tracking, everything built from source.
+  (`app/debug.keystore` is the public test key; the scanner may ask.)
+
+**Risks to check in a trial build** (fdroidserver's build container:
+`fdroid build -v -l io.github.michaelquellmalz.maxima`)
+- [ ] Build time: the engine takes an hour or more; F-Droid has a limit.
+- [ ] F-Droid's tools know Gradle 9.9.3, the Android plugin and compileSdk 37.
+- [ ] The engine scripts download ECL, Maxima and gnuplot (with checksums);
+  F-Droid may want them as `srclibs` instead.
+- [ ] MathJax is bundled minified from npm; reviewers may ask about it.
+
+**The recipe** (`metadata/io.github.michaelquellmalz.maxima.yml` in
+[fdroiddata](https://gitlab.com/fdroid/fdroiddata))
+- [ ] `License: GPL-2.0-or-later`, categories Science & Education, source
+  code and issue tracker links.
+- [ ] Build entry: `versionName`, `versionCode`, `commit: v4.0.0`,
+  `subdir: app`, `ndk: r30`, `sudo:` apt-get install of the packages in
+  `engine/build-all.sh`, `prebuild: bash engine/build-all.sh`, `gradle: [yes]`.
+- [ ] `AutoUpdateMode: Version`, `UpdateCheckMode: Tags ^v[0-9.]+$`.
+- [ ] Anti-features: probably none.
+
+**Release**
+- [ ] Tag `v4.0.0`, wait for green CI, open the merge request in
+  fdroiddata, answer the reviewers.

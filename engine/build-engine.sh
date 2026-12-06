@@ -125,6 +125,26 @@ fi
 ECL_SRC=$SRC/ecl-$ECL_VERSION/src
 MAX_SRC=$SRC/maxima-$MAXIMA_VERSION
 
+# Reproducible builds: Maxima keeps the time it was compiled (build_info()).
+# It gets SOURCE_DATE_EPOCH instead, by default the time of the last commit.
+SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$HERE" log -1 --format=%ct 2>/dev/null || date +%s)}
+export SOURCE_DATE_EPOCH
+BUILD_TIME="(decode-universal-time $((SOURCE_DATE_EPOCH + 2208988800)) 0)"   # Lisp time, UTC
+sed -i "s|^\( *(defvar \*maxima-build-time\* '#\.\).*|\1(multiple-value-list $BUILD_TIME))|" \
+  "$MAX_SRC/src/init-cl.lisp"
+grep -qF "$BUILD_TIME" "$MAX_SRC/src/init-cl.lisp" ||
+  die "Could not set the build time in init-cl.lisp"
+
+# A zip with the same bytes on every build: fixed file times, permissions
+# and order.
+repro_zip() { # zipfile dir...
+  local zipfile=$1; shift
+  rm -f "$zipfile"
+  chmod -R u+rw,go-w,go+r "$@"
+  find "$@" -exec touch -h -d "@$SOURCE_DATE_EPOCH" {} +
+  find "$@" | LC_ALL=C sort | TZ=UTC zip -q -X -@ "$zipfile"
+}
+
 # ---------------------------------------------------------------- 1. host ECL
 if [ ! -x "$HPREFIX/bin/ecl" ]; then
   log "1/4 Building ECL for the build machine"
@@ -273,13 +293,12 @@ for f in COPYING AUTHORS README LICENSES; do
   [ -e "$MAX_SRC/$f" ] && cp -a "$MAX_SRC/$f" "$STAGE/maxima-$MAXIMA_VERSION/"
 done
 find "$STAGE" \( -name 'Makefile*' -o -name '*.o' -o -name '*.fas' \) -delete
-(cd "$STAGE" && rm -f "$OUT/assets/maxima-$MAXIMA_VERSION.zip" &&
-  zip -qr -X "$OUT/assets/maxima-$MAXIMA_VERSION.zip" "maxima-$MAXIMA_VERSION")
+(cd "$STAGE" && repro_zip "$OUT/assets/maxima-$MAXIMA_VERSION.zip" "maxima-$MAXIMA_VERSION")
 
 # ECL runtime directory (loadable modules, encodings, help file).
 ECLDIR_SRC=$(ls -d "$TPREFIX"/lib/ecl-* | head -n1)
 rm -rf "$STAGE/ecl"; cp -a "$ECLDIR_SRC" "$STAGE/ecl"
-(cd "$STAGE" && rm -f "$OUT/assets/ecl-$ABI.zip" && zip -qr -X "$OUT/assets/ecl-$ABI.zip" ecl)
+(cd "$STAGE" && repro_zip "$OUT/assets/ecl-$ABI.zip" ecl)
 
 # Licence files of everything bundled from this build (shown in the app's
 # About page). ECL contains GMP (LGPL) and the Boehm-Demers-Weiser GC.

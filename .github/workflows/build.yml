@@ -16,6 +16,9 @@ permissions:
 
 env:
   GRADLE_VERSION: '9.9.3'
+  # A fixed NDK (r30), so that the same source gives the same engine
+  # (reproducible builds). Changing it rebuilds the engine.
+  NDK_VERSION: '30.0.16248370'
 
 jobs:
   engine:
@@ -39,7 +42,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: engine-out
-          key: engine-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/patches/**') }}-maxima${{ steps.maxima.outputs.version }}-v3
+          key: engine-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/patches/**') }}-maxima${{ steps.maxima.outputs.version }}-ndk${{ env.NDK_VERSION }}-v3
 
       - name: Install build tools
         if: steps.cache.outputs.cache-hit != 'true'
@@ -47,15 +50,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y autoconf automake libtool texinfo patchelf zip file
 
-      - name: Build ECL and Maxima for Android
+      - name: Install the NDK
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
-          echo "Using NDK at $ANDROID_NDK_LATEST_HOME"
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-engine.sh
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          test -x "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+
+      - name: Build ECL and Maxima for Android
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bash engine/build-engine.sh
 
       - name: Build gnuplot for Android
         if: steps.cache.outputs.cache-hit != 'true'
-        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-gnuplot.sh
+        run: bash engine/build-gnuplot.sh
 
       # The GPL asks that the source of the bundled binaries is available
       # with them: keep the exact upstream tarballs next to the engine.
@@ -147,7 +155,14 @@ jobs:
         uses: actions/cache@v6
         with:
           path: engine-out-x86_64
-          key: engine-x86_64-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/ecl-android-x86_64.cross_config', 'engine/patches/**') }}-maxima${{ steps.maxima.outputs.version }}-v1
+          key: engine-x86_64-${{ hashFiles('engine/build-engine.sh', 'engine/build-gnuplot.sh', 'engine/gnuplot-preload.c', 'engine/ecl-android-x86_64.cross_config', 'engine/patches/**') }}-maxima${{ steps.maxima.outputs.version }}-ndk${{ env.NDK_VERSION }}-v1
+
+      - name: Install the NDK
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          test -x "$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin/clang"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
 
       - name: Build the engine for x86_64
         if: steps.cache.outputs.cache-hit != 'true'
@@ -157,8 +172,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y autoconf automake libtool texinfo patchelf zip file
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-engine.sh
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash engine/build-gnuplot.sh
+          bash engine/build-engine.sh
+          bash engine/build-gnuplot.sh
           test -f engine-out-x86_64/jniLibs/x86_64/libmaxima.so
           test -f engine-out-x86_64/jniLibs/x86_64/libgnuplot.so
 
