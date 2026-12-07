@@ -64,16 +64,12 @@ android {
     // Test builds from CI are signed with a private test key (repository
     // secrets, see RELEASING.md), so that each installs over the previous
     // one and nobody else can make one that does. Without it (local builds,
-    // pull requests) a fixed, public key. Neither is used for releases.
+    // pull requests) the build machine's own Android debug key
+    // (~/.android/debug.keystore). Neither is used for releases: F-Droid
+    // signs those.
     def testKeystore = System.getenv('TEST_KEYSTORE_FILE')
-    signingConfigs {
-        debug {
-            storeFile = file('debug.keystore')
-            storePassword = 'android'
-            keyAlias = 'androiddebugkey'
-            keyPassword = 'android'
-        }
-        if (testKeystore) {
+    if (testKeystore) {
+        signingConfigs {
             privateTest {
                 storeFile = file(testKeystore)
                 storePassword = System.getenv('TEST_KEYSTORE_PASSWORD')
@@ -85,7 +81,9 @@ android {
 
     buildTypes {
         debug {
-            signingConfig = testKeystore ? signingConfigs.privateTest : signingConfigs.debug
+            if (testKeystore) {
+                signingConfig = signingConfigs.privateTest
+            }
         }
         release {
             minifyEnabled = false

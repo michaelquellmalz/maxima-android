@@ -578,18 +578,24 @@
 
     /**
      * The worksheet as a web page that needs nothing else (formulas as
-     * SVG, plots as images, in the light colours), handed to the app's
-     * onHtml to be saved.
+     * SVG, plots as images), handed to the app's onHtml to be saved. It has
+     * the colours the app shows: in the dark theme a dark page with the
+     * dark copies of the plots. The page says which colours it has, so that
+     * a browser's automatic dark mode leaves it alone (otherwise it darkens
+     * the page but only dims the plots, which then look light grey).
      */
     exportHtml: function (title) {
-      var lights = new Map();
-      plotImages.forEach(function (p) { lights.set(p.img, p.light); });
       var copy = sheet().cloneNode(true);
-      var orig = sheet().querySelectorAll('img'), imgs = copy.querySelectorAll('img');
-      for (var i = 0; i < imgs.length && i < orig.length; i++) {
-        var light = lights.get(orig[i]);
-        if (light) imgs[i].src = light;   // not the dark copy
+      if (!dark) {
+        var lights = new Map();
+        plotImages.forEach(function (p) { lights.set(p.img, p.light); });
+        var orig = sheet().querySelectorAll('img'), imgs = copy.querySelectorAll('img');
+        for (var i = 0; i < imgs.length && i < orig.length; i++) {
+          var light = lights.get(orig[i]);
+          if (light) imgs[i].src = light;
+        }
       }
+      // (in the dark theme the images already show the dark copies, as data URLs)
       copy.querySelectorAll('button, input').forEach(function (e) { e.remove(); });
       copy.querySelectorAll('.selected').forEach(function (e) { e.classList.remove('selected'); });
       // The page may not read console.css (an asset): the app puts it in
@@ -604,9 +610,11 @@
       function esc(t) {
         return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
       }
-      var html = '<!DOCTYPE html>\n<html style="' + esc(document.documentElement.getAttribute('style') || '')
+      var html = '<!DOCTYPE html>\n<html' + (dark ? ' class="dark"' : '')
+          + ' style="' + esc(document.documentElement.getAttribute('style') || '')
           + '"><head><meta charset="utf-8">\n'
           + '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+          + '<meta name="color-scheme" content="' + (dark ? 'dark' : 'only light') + '">\n'
           + '<title>' + esc(title) + '</title>\n<style>\n' + css + '</style>\n</head>\n'
           + '<body style="' + esc(document.body.getAttribute('style') || '') + '">\n'
           + '<div id="sheet">' + copy.innerHTML + '</div>\n</body></html>\n';

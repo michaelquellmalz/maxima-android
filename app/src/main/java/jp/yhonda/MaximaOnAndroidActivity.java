@@ -1404,7 +1404,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                                  android.print.PrintAttributes newAttributes,
                                  android.os.CancellationSignal cancellationSignal,
                                  LayoutResultCallback callback, Bundle extras) {
-                inner.onLayout(oldAttributes, newAttributes, cancellationSignal, callback, extras);
+                inner.onLayout(oldAttributes, withPageMargins(newAttributes),
+                        cancellationSignal, callback, extras);
             }
 
             @Override
@@ -1422,6 +1423,31 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             }
         };
         pm.print(name, adapter, new android.print.PrintAttributes.Builder().build());
+    }
+
+    /** Smallest page margin when printing or saving as PDF: 400 mils, about 1 cm. */
+    private static final int PRINT_MARGIN_MILS = 400;
+
+    /**
+     * The print attributes with page margins of at least about 1 cm, so that
+     * the pages print on most printers ("Save as PDF" asks for none). The
+     * WebView lays out its pages within these margins; a printer that needs
+     * larger margins keeps them.
+     */
+    private static android.print.PrintAttributes withPageMargins(android.print.PrintAttributes a) {
+        android.print.PrintAttributes.Builder b = new android.print.PrintAttributes.Builder();
+        if (a.getMediaSize() != null) b.setMediaSize(a.getMediaSize());
+        if (a.getResolution() != null) b.setResolution(a.getResolution());
+        if (a.getColorMode() != 0) b.setColorMode(a.getColorMode());
+        if (a.getDuplexMode() != 0) b.setDuplexMode(a.getDuplexMode());
+        android.print.PrintAttributes.Margins m = a.getMinMargins();
+        if (m == null) m = android.print.PrintAttributes.Margins.NO_MARGINS;
+        b.setMinMargins(new android.print.PrintAttributes.Margins(
+                Math.max(m.getLeftMils(), PRINT_MARGIN_MILS),
+                Math.max(m.getTopMils(), PRINT_MARGIN_MILS),
+                Math.max(m.getRightMils(), PRINT_MARGIN_MILS),
+                Math.max(m.getBottomMils(), PRINT_MARGIN_MILS)));
+        return b.build();
     }
 
     /** Writes the session's commands as a .wxm file; false if that failed. */

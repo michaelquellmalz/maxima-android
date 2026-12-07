@@ -8,6 +8,8 @@
     <color name="divider">#3C4043</color>
     <color name="key_face">#3C3D41</color>
     <color name="key_function">#2B2C30</color>
+    <!-- text of the input line: as the results in the worksheet -->
+    <color name="input_text">#FFFFFF</color>
 
     <!-- Material 3 colour scheme (dark) -->
     <color name="m3_primary">#AFC6FF</color>

@@ -133,7 +133,13 @@ final class MenuList {
                 return v;
             }
         };
+        // Material's dialogs keep 80dp free above and below, which cuts a long
+        // list (the templates) far short of the screen; 16dp lets it use
+        // almost the full height. Short lists stay as they are, centred.
+        int inset = Math.round(16 * c.getResources().getDisplayMetrics().density);
         AlertDialog.Builder b = new MaterialAlertDialogBuilder(c)
+                .setBackgroundInsetTop(inset)
+                .setBackgroundInsetBottom(inset)
                 .setAdapter(adapter, (d, which) -> {
                     Row row = rows.get(which);
                     if (row.action != null) row.action.run();

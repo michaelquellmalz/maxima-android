@@ -69,9 +69,9 @@ body {
 }
 /* Dark theme (the app sets the class; formulas are drawn in the text
    colour, so they follow). */
-html.dark, html.dark body { background: #121212; color: #e3e3e3; }
+html.dark, html.dark body { background: #121212; color: #fff; }
 html.dark .prompt, html.dark .result .label { color: #c9a0a0; }
-html.dark .input { color: #afc6ff; }
+html.dark .input { color: #80b7ff; } /* clearly blue, still bright on #121212 */
 html.dark .input:active, html.dark .result:active, html.dark .result.selected { background: #2a3550; }
 html.dark .long, html.dark .note { color: #9aa0a6; }
 html.dark { color-scheme: dark; }

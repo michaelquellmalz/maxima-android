@@ -1,7 +1,7 @@
 # Maxima on Android
 
-The full Maxima computer algebra system on Android phones and tablets,
-with formulas rendered by MathJax.
+The full [Maxima](https://maxima.sourceforge.io/) computer algebra system
+on Android phones and tablets, with formulas rendered by MathJax.
 
 The original app was written by **Yasuaki Honda** (maintained 2012–2019) and
 is no longer on Google Play. This repository continues his work from
@@ -9,6 +9,17 @@ is no longer on Google Play. This repository continues his work from
 his original README is in [ORIGINAL_README.md](ORIGINAL_README.md).
 
 Current maintainer: **Michael Quellmalz**.
+
+<p>
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1-input.png" width="32%" alt="Typing a command: a function template with the extra keys above the keyboard">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2-calculus.png" width="32%" alt="Solving, integrating, factoring, Taylor series and a limit, typeset by MathJax">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3-simplify.png" width="32%" alt="The simplify menu of a result: ratsimp, factor, expand, radcan, trigsimp and more">
+</p>
+<p>
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4-plot3d.png" width="32%" alt="A 3D plot in the worksheet">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5-slider.png" width="32%" alt="An animation with a slider (with_slider)">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6-dark.png" width="32%" alt="The dark theme">
+</p>
 
 ## Features
 
@@ -30,16 +41,25 @@ Current maintainer: **Michael Quellmalz**.
   ARM (x86_64 can be built too).
 * **Free software** (GPL), built entirely from source.
 
-## Status: early development, test builds only
+## Download
+
+The APK of each release is on the
+[releases page](https://github.com/michaelquellmalz/maxima-android/releases).
+Download the `.apk` of the newest release and open it on the phone; a newer
+one installs over an older one. For 64-bit ARM phones and tablets with
+Android 7 or later. To build the app yourself, see
+[BUILDING.md](BUILDING.md).
+
+## Status
 
 | Part | State |
 |---|---|
-| Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | runs on a test phone |
-| Plotting: gnuplot 6.0.6, SVG shown in the worksheet | works on a test phone |
+| Maxima 5.50.0 on ECL 26.5.5, 64-bit ARM (arm64-v8a) | runs on test phone |
+| Plotting: gnuplot 6.0.6, SVG shown in the worksheet | works on test phone |
 | Maxima manual (English, offline, formulas via bundled MathJax) | built in CI |
-| App for Android 7–16 (minSdk 24, target API 36) | tested on one phone so far |
+| App for Android 7–16 (minSdk 24, target API 36) | tested on phone |
 | `lapack`, `cobyla`, `fftpack5` packages | do not load (too large for ECL's bytecode compiler); `load()` says so |
-| x86_64 (Chromebooks, emulators) | builds (CI, best effort); runs on an emulator; not in the test APK |
+| x86_64 (Chromebooks, emulators) | builds (CI, best effort); runs on an emulator; not in the APK |
 | QEPCAD | not yet |
 | 32-bit ARM | not planned (ECL's compiler writes C for the word size of the machine it runs on) |
 
@@ -75,14 +95,6 @@ Current maintainer: **Michael Quellmalz**.
 * Most of the features above are new: result menu, plots and animations in
   the worksheet, extra keys, templates, kept worksheet, export, dark theme.
 
-## Test builds
-
-Test APKs (64-bit ARM, Android 7 and later) are published as
-[pre-releases on GitHub](https://github.com/michaelquellmalz/maxima-android/releases).
-Download the `.apk` from the newest one and open it on the phone; a newer
-test build installs over an older one. To build the app yourself, see
-[BUILDING.md](BUILDING.md).
-
 ## Licence
 
 This app: GNU General Public License, version 2 or (at your option) any
@@ -103,5 +115,5 @@ Bundled components keep their own licences:
 The licence texts are in the APK and linked from the app's About page.
 Because Maxima is GPL, every distributed APK must come with its
 corresponding source code. The CI collects the exact upstream source
-archives (artifact `engine-sources`), and each tagged pre-release includes
+archives (artifact `engine-sources`), and each GitHub release includes
 them as `corresponding-source.tar.gz`, together with this repository.

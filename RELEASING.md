@@ -24,8 +24,8 @@ CI signs test builds with a private test key, kept in two repository
 secrets (Settings › Secrets and variables › Actions):
 `TEST_KEYSTORE_BASE64` (the keystore in base64) and `TEST_KEYSTORE_PASSWORD`.
 The key's alias is `maxima-test`. Without the secrets (local builds, pull
-requests from forks) the public key in `app/debug.keystore` is used; a tag
-build fails without them. Keep a backup of the keystore and its password
+requests from forks) Gradle uses the build machine's own debug key
+(`~/.android/debug.keystore`); a tag build fails without them. Keep a backup of the keystore and its password
 outside the repository: with a new key, testers have to reinstall.
 
 To make the key (once; keytool comes with any JDK):
@@ -93,10 +93,10 @@ compiled ECL code, and the versions of the Debian packages.
 - [ ] Signing: F-Droid's own key (simpler; the default) or reproducible
   builds with our key. Switching later means users must reinstall.
 - [ ] Test an unsigned release APK, built as above, on a real phone.
-- [ ] Add `fastlane/metadata/android/en-US/images/icon.png` (512 px).
+- [x] Add `fastlane/metadata/android/en-US/images/icon.png` (512 px).
 - [x] Description, changelog and screenshots in `fastlane/`.
-- [x] No permissions, no tracking, everything built from source.
-  (`app/debug.keystore` is the public test key; the scanner may ask.)
+- [x] No permissions, no tracking, everything built from source, no
+  keystore in the repository.
 
 **Risks to check in a trial build** (fdroidserver's build container:
 `fdroid build -v -l io.github.michaelquellmalz.maxima`)
@@ -107,15 +107,32 @@ compiled ECL code, and the versions of the Debian packages.
 - [ ] MathJax is bundled minified from npm; reviewers may ask about it.
 
 **The recipe** (`metadata/io.github.michaelquellmalz.maxima.yml` in
-[fdroiddata](https://gitlab.com/fdroid/fdroiddata))
+[fdroiddata](https://gitlab.com/fdroid/fdroiddata); the draft is
+[fdroid/io.github.michaelquellmalz.maxima.yml](fdroid/io.github.michaelquellmalz.maxima.yml))
 - [ ] `License: GPL-2.0-or-later`, categories Science & Education, source
   code and issue tracker links.
 - [ ] Build entry: `versionName`, `versionCode`, `commit: v4.0.0`,
   `subdir: app`, `ndk: r30`, `sudo:` apt-get install of the packages in
-  `engine/build-all.sh`, `prebuild: bash engine/build-all.sh`, `gradle: [yes]`.
+  `engine/build-all.sh`, `build: cd .. && bash engine/build-all.sh`
+  (`build`, not `prebuild`: the scanner runs between the two and would
+  reject the compiled engine; both run in `subdir`), `gradle: [yes]`.
 - [ ] `AutoUpdateMode: Version`, `UpdateCheckMode: Tags ^v[0-9.]+$`.
 - [ ] Anti-features: probably none.
 
-**Release**
-- [ ] Tag `v4.0.0`, wait for green CI, open the merge request in
-  fdroiddata, answer the reviewers.
+**Release** (fdroiddata's CONTRIBUTING.md describes the steps)
+- [ ] Tag `v4.0.0` and wait for green CI.
+- [ ] Fork fdroiddata on GitLab, make a branch named after the app ID, copy
+  the recipe to `metadata/`.
+- [ ] With fdroidserver in the fork: `fdroid readmeta`,
+  `fdroid rewritemeta <id>`, `fdroid checkupdates <id>`, `fdroid lint <id>`
+  (no warnings), `fdroid build -v -l <id>`.
+- [ ] Push and check the fork's GitLab pipeline. Its runners may be too
+  small or too slow for the engine; say so in the merge request.
+- [ ] Open the merge request (fill in its template; mention the downloaded
+  tarballs and the minified MathJax), answer the reviewers.
+- [ ] Once it is published: the "Get it on F-Droid" badge in the README
+  (https://f-droid.org/docs/Badges/).
+
+(For first-time contributors fdroiddata suggests a Request for Packaging
+issue at https://gitlab.com/fdroid/rfp/-/issues instead. A merge request is
+faster for an app with an unusual build like this one.)

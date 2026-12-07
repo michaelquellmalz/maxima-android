@@ -274,8 +274,9 @@ jobs:
       - name: Private test key
         # From the repository secrets TEST_KEYSTORE_BASE64 and
         # TEST_KEYSTORE_PASSWORD (see RELEASING.md). Pull requests from forks
-        # do not get secrets: their APKs are signed with the public key and
-        # so do not install over real test builds. Tags must have the key.
+        # do not get secrets: their APKs are signed with the runner's own
+        # debug key and so do not install over real test builds. Tags must
+        # have the key.
         env:
           KEYSTORE_BASE64: ${{ secrets.TEST_KEYSTORE_BASE64 }}
         run: |
@@ -285,7 +286,7 @@ jobs:
           elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
             echo "::error::No private test key (secret TEST_KEYSTORE_BASE64) for a pre-release"; exit 1
           else
-            echo "::notice::No private test key: the APK is signed with the public key"
+            echo "::notice::No private test key: the APK is signed with the runner's debug key"
           fi
 
       - name: Build test APK
@@ -354,8 +355,8 @@ jobs:
             dist/*.apk
             dist/corresponding-source.tar.gz
           body: |
-            Test build for private testing, signed with the public test key
-            (installs over earlier test builds, not over Play/F-Droid builds).
+            Test build for private testing, signed with the private test key
+            (installs over earlier test builds, not over F-Droid builds).
 
             `corresponding-source.tar.gz` holds the app source and the exact
             upstream sources (Maxima, ECL, gnuplot) of the bundled binaries.

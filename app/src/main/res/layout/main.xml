@@ -96,6 +96,7 @@
                     android:maxLines="6"
                     android:minHeight="48dp"
                     android:scrollHorizontally="false"
+                    android:textColor="@color/input_text"
                     android:typeface="monospace" />
 
                 <Button

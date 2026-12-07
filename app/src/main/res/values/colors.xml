@@ -8,6 +8,8 @@
     <color name="divider">#DADCE0</color>
     <color name="key_face">#FFFFFF</color>
     <color name="key_function">#D3D7DE</color>
+    <!-- text of the input line: as the results in the worksheet -->
+    <color name="input_text">#000000</color>
 
     <!-- Material 3 colour scheme (light), from the blue of the app bar -->
     <color name="m3_primary">#1B5BC6</color>

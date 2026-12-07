@@ -1,0 +1,56 @@
+# F-Droid build recipe for Maxima on Android.
+#
+# F-Droid does not read this file from here: it belongs in fdroiddata as
+# metadata/io.github.michaelquellmalz.maxima.yml
+# (https://gitlab.com/fdroid/fdroiddata). This copy is kept in the app's
+# repository so that the recipe is reviewed and versioned with the build
+# scripts it calls. After fdroiddata accepts it, the copy there is the one
+# that counts; keep the two in step. See RELEASING.md. In fdroiddata, run
+# `fdroid rewritemeta` on it: that removes these comments and puts the keys
+# in F-Droid's order (checked with fdroidserver 2.4.6: lint and the source
+# scanner pass).
+#
+# Description, screenshots and changelogs come from fastlane/ in this
+# repository, so they are not repeated here.
+
+Categories:
+  - Calculator            # keys of config/categories.yml in fdroiddata
+  - Science & Education
+License: GPL-2.0-or-later
+AuthorName: Michael Quellmalz
+SourceCode: https://github.com/michaelquellmalz/maxima-android
+IssueTracker: https://github.com/michaelquellmalz/maxima-android/issues
+Changelog: https://github.com/michaelquellmalz/maxima-android/blob/HEAD/CHANGELOG.md
+
+AutoName: Maxima
+
+RepoType: git
+Repo: https://github.com/michaelquellmalz/maxima-android.git
+
+Builds:
+  - versionName: 4.0.0
+    versionCode: 40000
+    commit: v4.0.0
+    subdir: app
+    sudo:
+      - apt-get update
+      - apt-get install -y build-essential autoconf automake libtool texinfo
+        patchelf zip file curl perl
+    gradle:
+      - yes
+    # The engine is built in "build", after the source scan, not in
+    # "prebuild": the scanner runs between the two and would reject the
+    # compiled engine (lib*.so in engine-out/). "build" runs in subdir
+    # (app/); build-all.sh writes engine-out/ in the directory it is started
+    # from, which must be the repository root. It downloads the ECL, Maxima
+    # and gnuplot source releases, checks them against the SHA-256 sums in
+    # engine/*.sh, and builds them with the NDK.
+    build: cd .. && ANDROID_NDK_HOME=$$NDK$$ bash engine/build-all.sh
+    ndk: 30.0.16248370   # NDK_VERSION in .github/workflows/build.yml
+    # The engine takes an hour or more; F-Droid's default limit is 2 hours.
+    timeout: 14400
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+$
+CurrentVersion: 4.0.0
+CurrentVersionCode: 40000
