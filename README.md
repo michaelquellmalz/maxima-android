@@ -75,67 +75,13 @@ Current maintainer: **Michael Quellmalz**.
 * Most of the features above are new: result menu, plots and animations in
   the worksheet, extra keys, templates, kept worksheet, export, dark theme.
 
-## Building
+## Test builds
 
-Everything builds on GitHub Actions (`.github/workflows/build.yml`):
-
-1. **engine** job: builds ECL, Maxima, gnuplot and the HTML manual for
-   Android with the NDK. It is slow (an hour or more) but cached until
-   something in `engine/` or `maximaVersion` in `gradle.properties` changes.
-2. **app** job: builds the test APK with Gradle.
-3. **tests** job: builds ECL and Maxima for the build machine
-   (`HOST_ONLY=1 engine/build-engine.sh`, cached) and runs
-   `tests/init-test.sh`, which feeds `tests/init-test.mac` to Maxima with
-   the app's `init.lisp` and checks the output.
-4. **engine-x86_64** job: builds the engine for x86_64 as well (secondary;
-   a failure does not fail the run).
-
-The test APK appears under **Actions → (a run) → Artifacts →
-maxima-android-test-apk**. Pushing a tag `v*` also creates a GitHub
-pre-release with the APK and the corresponding source code.
-
-To build locally you need Linux (or WSL) with the Android NDK and the
-packages listed in `engine/build-all.sh` (a C compiler, `make`, `texinfo`,
-`libtool`, `zip`, …), then:
-
-```sh
-export ANDROID_NDK_HOME=/path/to/ndk
-bash engine/build-all.sh     # ECL, Maxima, gnuplot, manual -> engine-out/
-gradle assembleDebug         # Gradle 9.9, JDK 17, Android SDK 37
-```
-
-`build-all.sh` runs `build-engine.sh`, `build-gnuplot.sh` and
-`build-manual.sh`, which can also be run one by one. Run it once more with
-`ABI=x86_64` to add the x86_64 engine; the APK then contains both.
-
-To test `init.lisp` without the NDK:
-
-```sh
-HOST_ONLY=1 bash engine/build-engine.sh   # ECL and Maxima for this machine
-bash tests/init-test.sh
-```
-
-Test builds from CI are numbered by their run (`4.0.0-test.57`); releases
-have fixed version numbers. See [RELEASING.md](RELEASING.md).
-
-## Signing
-
-`app/debug.keystore` is a **public test key**, committed on purpose so every
-test build installs over the previous one. Releases must be signed with a
-private key that is never committed.
-
-## Before a public release (F-Droid, Google Play)
-
-* The application ID is `io.github.michaelquellmalz.maxima` (`appId` in
-  `gradle.properties`); it must not change after the first release.
-  (`jp.yhonda` belongs to the original Play listing.) The launcher name
-  can still be changed.
-* Release signing key, privacy policy (the app collects nothing) and
-  screenshots. The store texts for F-Droid are in `fastlane/metadata/`.
-* F-Droid builds everything from source. MathJax is bundled as prebuilt
-  JavaScript from its npm release, which F-Droid may ask to be rebuilt or
-  documented. The Gradle wrapper JAR is not committed.
-* Test on several devices: phone and tablet, Android 7 to 16.
+Test APKs (64-bit ARM, Android 7 and later) are published as
+[pre-releases on GitHub](https://github.com/michaelquellmalz/maxima-android/releases).
+Download the `.apk` from the newest one and open it on the phone; a newer
+test build installs over an older one. To build the app yourself, see
+[BUILDING.md](BUILDING.md).
 
 ## Licence
 
