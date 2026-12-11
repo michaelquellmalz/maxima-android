@@ -35,8 +35,8 @@ import java.util.List;
 
 /**
  * A list dialog with dividers, section headers and entries that show a
- * hint on the right: the Maxima command ("ratsimp") or "›" for an entry
- * that opens another list. (AlertDialog's plain lists have none of these.)
+ * hint on the right: the Maxima command ("ratsimp"), or a chevron for an
+ * entry that opens another list. (AlertDialog's plain lists have none of these.)
  */
 final class MenuList {
     private static final int ITEM = 0, DIVIDER = 1, HEADER = 2;
@@ -45,34 +45,37 @@ final class MenuList {
         final int type;
         final String title, hint;
         final Runnable action;
+        final boolean submenu;
 
-        Row(int type, String title, String hint, Runnable action) {
+        Row(int type, String title, String hint, Runnable action, boolean submenu) {
             this.type = type;
             this.title = title;
             this.hint = hint;
             this.action = action;
+            this.submenu = submenu;
         }
     }
 
     private final List<Row> rows = new ArrayList<>();
 
     MenuList item(String title, String hint, Runnable action) {
-        rows.add(new Row(ITEM, title, hint, action));
+        rows.add(new Row(ITEM, title, hint, action, false));
         return this;
     }
 
     /** An entry that opens another list. */
     MenuList submenu(String title, Runnable action) {
-        return item(title, "›", action);
+        rows.add(new Row(ITEM, title, null, action, true));
+        return this;
     }
 
     MenuList divider() {
-        rows.add(new Row(DIVIDER, null, null, null));
+        rows.add(new Row(DIVIDER, null, null, null, false));
         return this;
     }
 
     MenuList header(String title) {
-        rows.add(new Row(HEADER, title, null, null));
+        rows.add(new Row(HEADER, title, null, null, false));
         return this;
     }
 
@@ -130,6 +133,7 @@ final class MenuList {
                 TextView hint = v.findViewById(R.id.menuHint);
                 hint.setText(row.hint);
                 hint.setVisibility(row.hint == null ? View.GONE : View.VISIBLE);
+                v.findViewById(R.id.menuChevron).setVisibility(row.submenu ? View.VISIBLE : View.GONE);
                 return v;
             }
         };

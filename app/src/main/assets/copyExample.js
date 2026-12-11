@@ -1,7 +1,8 @@
 /*
     Maxima manual, added to every page by the app:
       - tapping a session example ("(%i1) ...") copies it to Maxima;
-      - sections about packages the app cannot load get a note.
+      - sections about packages the app cannot load get a note;
+      - wide examples (Maxima's 2D output) are shown a little smaller.
     This file is part of MaximaOnAndroid (GNU GPL version 2 or later).
 */
 (function () {
@@ -15,6 +16,32 @@
       if (window.MOAMAN) window.MOAMAN.copyExample(ev.currentTarget.textContent);
     });
   }
+
+  // Examples keep their lines (the app's page style: white-space: pre), as
+  // the 2D output is drawn with spaces. One wider than the screen is shown
+  // smaller, down to 3/4 of its size, and scrolls sideways if that is not
+  // enough.
+  var MIN_SCALE = 0.75;
+  function fitExamples() {
+    var pres = document.querySelectorAll('pre');
+    for (var i = 0; i < pres.length; i++) {
+      var p = pres[i];
+      p.style.fontSize = '';
+      var cs = getComputedStyle(p);
+      var pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+      var need = p.scrollWidth - pad, room = p.clientWidth - pad;
+      if (room > 0 && need > room + 1) {
+        var size = parseFloat(cs.fontSize) || 13;
+        p.style.fontSize = (size * Math.max(MIN_SCALE, room / need)) + 'px';
+      }
+    }
+  }
+  fitExamples();
+  var fitTimer = null;
+  window.addEventListener('resize', function () {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(fitExamples, 150);
+  });
 
   // Heading ids (texinfo) of the sections about packages that cannot be
   // loaded on the phone; keep in step with *moa-unavailable-packages* in

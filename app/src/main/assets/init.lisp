@@ -110,18 +110,94 @@
 ;;; While the frames of an animation are made (moa-animate), their files are
 ;;; collected here instead of being announced one by one.
 (defvar *moa-collected-plots* nil)
-(defun moa-take-plot ()
+(defun moa-take-plot (&optional args)
   (let ((f (probe-file *moa-plot-file*)))
     (when f
       (let ((dest (format nil "@FILESDIR@/plots/plot-~D-~D.svg"
                           (si:getpid) (incf *moa-plot-count*))))
         (ensure-directories-exist dest)
         (rename-file f dest)
+        (unless *moa-collected-plots*
+          (moa-try (moa-keep-script args dest)))
         (if *moa-collected-plots*
             (push dest (car *moa-collected-plots*))
             (progn
               (format t "~C~A~C" (code-char 6) dest (code-char 3))
               (finish-output)))))))
+
+;;; 3D plots can be turned in the plot viewer, which runs gnuplot again on
+;;; the plot's script with another view (PlotTurner.java). The script of a
+;;; 3D plot (splot; not a map, not several plots in one) is kept next to
+;;; the plot as <plot>.gnuplot, and draw3d's data file, which the next
+;;; draw overwrites, as <plot>.data. args: those of $system; the last
+;;; names the script, quoted (gnuplot_file_args or gnuplot_view_args, e.g.
+;;; -persist "/.../x.gnuplot").
+(defvar *moa-max-script* (* 16 1024 1024))
+
+(defun moa-read-file (path)
+  (with-open-file (in path)
+    (let* ((s (make-string (file-length in)))
+           (n (read-sequence s in)))
+      (subseq s 0 n))))
+
+(defun moa-write-file (path text)
+  (with-open-file (out path :direction :output :if-exists :supersede)
+    (write-string text out)))
+
+(defun moa-replace-all (s old new)
+  (with-output-to-string (out)
+    (let ((start 0))
+      (loop for i = (search old s :start2 start)
+            while i do
+              (write-string s out :start start :end i)
+              (write-string new out)
+              (setq start (+ i (length old))))
+      (write-string s out :start start))))
+
+(defun moa-gnuplot-file-p (path)
+  (and (> (length path) 8)
+       (string= ".gnuplot" path :start2 (- (length path) 8))))
+
+;;; draw writes its data to a file named in the script in single quotes
+;;; (each quote is tried as an opening one: titles may contain quotes).
+(defun moa-script-data-file (text script)
+  (loop with i = 0
+        for open = (position #\' text :start i)
+        for close = (and open (position #\' text :start (1+ open)))
+        while close do
+          (let ((name (subseq text (1+ open) close)))
+            (when (and (moa-gnuplot-file-p name) (string/= name script)
+                       (probe-file name))
+              (return name)))
+          (setq i (1+ open))))
+
+(defun moa-line-p (text line)
+  "Whether a line of text begins with line."
+  (or (eql 0 (search line text))
+      (search (format nil "~%~A" line) text)))
+
+(defun moa-script-arg (args)
+  (let ((arg (car (last args))))
+    (when (stringp arg)
+      (let* ((close (position #\" arg :from-end t))
+             (open (and close (position #\" arg :end close :from-end t))))
+        (if open (subseq arg (1+ open) close) (string-trim " " arg))))))
+
+(defun moa-keep-script (args dest)
+  (let ((script (moa-script-arg args)))
+    (when (and script (moa-gnuplot-file-p script) (probe-file script))
+      (let ((text (with-open-file (in script)
+                    (and (<= (file-length in) *moa-max-script*)
+                         (moa-read-file script)))))
+        (when (and text (moa-line-p text "splot")
+                   (not (search "set view map" text))
+                   (not (moa-line-p text "set multiplot")))
+          (let ((data (moa-script-data-file text script)))
+            (when data
+              (let ((copy (concatenate 'string dest ".data")))
+                (moa-write-file copy (moa-read-file data))
+                (setq text (moa-replace-all text data copy)))))
+          (moa-write-file (concatenate 'string dest ".gnuplot") text))))))
 
 ;;; Android has no /bin/sh. Maxima runs gnuplot (and system()) through a
 ;;; shell, so use Android's.
@@ -131,7 +207,7 @@
         (ext:run-program "/system/bin/sh" (list "-c" cmd)
                          :input nil :output *standard-output* :wait t)
       (declare (ignore stream))
-      (moa-try (moa-take-plot))
+      (moa-try (moa-take-plot args))
       code)))
 ;;; Maxima's compiled code (plot2d, plot3d, ...) calls the implementation
 ;;; function directly, not $system.

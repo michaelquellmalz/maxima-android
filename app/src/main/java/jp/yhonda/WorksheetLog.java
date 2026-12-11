@@ -99,12 +99,16 @@ final class WorksheetLog {
         return names;
     }
 
-    /** Writes the log in the background (if it changed since the last time). */
+    /**
+     * Writes the log in the background (if it changed since the last time).
+     * The entries are not changed once added, so a copy of the list will do.
+     */
     void saveAsync(File dir) {
         if (!changed) return;
         changed = false;
-        final String text = toJson();
+        final List<JSONArray> snapshot = entries();
         saver.execute(() -> {
+            String text = toJson(snapshot);
             File tmp = new File(dir, FILE + ".tmp");
             try (OutputStream out = new FileOutputStream(tmp)) {
                 out.write(text.getBytes(StandardCharsets.UTF_8));
@@ -116,7 +120,7 @@ final class WorksheetLog {
         });
     }
 
-    private String toJson() {
+    private static String toJson(List<JSONArray> entries) {
         StringBuilder sb = new StringBuilder("[");
         boolean first = true;
         for (JSONArray e : entries) {
@@ -127,7 +131,6 @@ final class WorksheetLog {
         return sb.append("]").toString();
     }
 
-    /** The saved log, or an empty one. */
     /** The commands of this worksheet, in order. */
     List<String> inputs() {
         List<String> list = new ArrayList<>();

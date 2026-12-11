@@ -16,4 +16,11 @@
         android:icon="@drawable/ic_share"
         android:title="@string/share_image"
         app:showAsAction="ifRoom" />
+    <!-- a 3D plot that was turned: back to its own view -->
+    <item
+        android:id="@+id/plot_reset"
+        android:icon="@drawable/ic_view_reset"
+        android:title="@string/plot_reset_view"
+        android:visible="false"
+        app:showAsAction="ifRoom" />
 </menu>

@@ -236,6 +236,36 @@
     return em * exRatio;
   }
 
+  // MathJax breaks lines only between the parts of a formula, not inside
+  // text: a long string (\text{...}, see moa-tex-text in init.lisp) was cut
+  // off at the edge. Long text runs get break points after spaces and
+  // / , ; . - and, where a run has none, every LONG_WORD characters.
+  var LONG_RUN = 20, LONG_WORD = 20, BREAK_AFTER = ' /,;.-';
+  var TEXT_RUN = new RegExp('\\\\text\\{([^{}\\\\]{' + LONG_RUN + ',})\\}', 'g');
+  function breakableText(tex) {
+    return tex.replace(TEXT_RUN, function (m, s) {
+      var parts = [], piece = '', word = 0;
+      for (var i = 0; i < s.length; i++) {
+        var c = s.charAt(i);
+        piece += c;
+        word = BREAK_AFTER.indexOf(c) >= 0 ? 0 : word + 1;
+        // after ". " only once, after the space
+        var more = i + 1 < s.length && BREAK_AFTER.indexOf(s.charAt(i + 1)) >= 0;
+        if ((word === 0 && !more) || word >= LONG_WORD) {
+          parts.push(piece);
+          piece = '';
+          word = 0;
+        }
+      }
+      if (piece) parts.push(piece);
+      return parts.map(function (p) {
+        // a space at the end of \text{...} could be dropped: written as \
+        var sp = / $/.test(p);
+        return '\\text{' + p.replace(/ $/, '') + '}' + (sp ? '\\ ' : '');
+      }).join('\\allowbreak ');
+    });
+  }
+
   function typeset(r, fit) {
     var math = r.el.querySelector('.math');
     if (!mathIsReady) { pending.push(r); return; }
@@ -245,7 +275,7 @@
       // broken into lines that fit the screen (phone or tablet).
       var em = parseFloat(getComputedStyle(math).fontSize) || 16;
       width = math.clientWidth || (window.innerWidth - 80);
-      return MathJax.tex2svgPromise(r.tex, {
+      return MathJax.tex2svgPromise(breakableText(r.tex), {
         display: true, em: em, ex: exSize(math, em),
         containerWidth: width * (fit || 1)
       });

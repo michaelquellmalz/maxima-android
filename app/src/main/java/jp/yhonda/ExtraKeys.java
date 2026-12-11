@@ -39,6 +39,8 @@ import androidx.preference.PreferenceManager;
  * walk through the command history); the second row has further characters
  * Maxima needs (hard to reach on phone keyboards) and scrolls sideways.
  * Whether the second row is open is remembered.
+ * While a function template's argument name is selected, the cursor keys
+ * go to the next and previous one.
  */
 final class ExtraKeys {
 
@@ -209,6 +211,11 @@ final class ExtraKeys {
     }
 
     private void moveCursor(int delta) {
+        // a template's argument name selected: to the next (previous) one
+        if (FunctionTemplates.placeholderSelected(edit)
+                && FunctionTemplates.selectPlaceholder(edit, delta > 0)) {
+            return;
+        }
         int pos = edit.getSelectionEnd() + delta;
         edit.setSelection(Math.max(0, Math.min(edit.length(), pos)));
     }

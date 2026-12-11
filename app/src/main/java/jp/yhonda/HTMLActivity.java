@@ -47,7 +47,9 @@ import java.io.IOException;
 
 /**
  * Shows a plot (an SVG file made by gnuplot; zoomable, with copy, share and
- * save as PNG) or a local HTML page (the About page).
+ * save as PNG) or a local HTML page (the About page). A 3D plot can be
+ * turned and zoomed with the fingers: gnuplot draws it again (PlotTurner,
+ * plot-turn.js).
  */
 public class HTMLActivity extends AppCompatActivity {
     /** Path of the SVG file to show. */
@@ -65,6 +67,12 @@ public class HTMLActivity extends AppCompatActivity {
     private String pendingAction;
     private byte[] pngToSave;
     private ActivityResultLauncher<String> savePngLauncher;
+    /** Turns a 3D plot; null for other plots and pages. */
+    private PlotTurner turner;
+    /** The plot's own view and the one asked for last (rotX, rotZ, scale). */
+    private double[] homeView, lastView;
+    private boolean pageLoaded;
+    private static final String STATE_VIEW = "plotView";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -77,6 +85,11 @@ public class HTMLActivity extends AppCompatActivity {
         String plotPath = getIntent().getStringExtra(EXTRA_PLOT);
         isPlot = plotPath != null;
         dark = Platform.isDark(this);
+        File script = isPlot ? PlotTurner.scriptOf(new File(plotPath)) : null;
+        if (script != null) {
+            turner = new PlotTurner(this, script, new Turning());
+            if (savedInstanceState != null) lastView = savedInstanceState.getDoubleArray(STATE_VIEW);
+        }
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
             getSupportActionBar().setTitle(isPlot ? R.string.title_plot : R.string.menu_about);
@@ -95,7 +108,8 @@ public class HTMLActivity extends AppCompatActivity {
         // the About page is an asset; a plot is served by plotResource
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        s.setBuiltInZoomControls(true);
+        // a 3D plot is zoomed by its own page (gnuplot draws it larger)
+        s.setBuiltInZoomControls(turner == null);
         s.setDisplayZoomControls(false);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
@@ -112,6 +126,10 @@ public class HTMLActivity extends AppCompatActivity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                if (isPlot) {
+                    pageLoaded = true;
+                    turnReady();
+                }
                 // the About page and the licence texts it links to: colours
                 // of the app's theme (text files have no style of their own)
                 if (!isPlot) {
@@ -176,6 +194,8 @@ public class HTMLActivity extends AppCompatActivity {
         // the page shown (e.g. a licence opened from About), e.g. for a
         // switch between light and dark
         if (!isPlot) webview.saveState(out);
+        // a turned 3D plot stays turned
+        if (lastView != null) out.putDoubleArray(STATE_VIEW, lastView);
     }
 
     /*
@@ -198,13 +218,23 @@ public class HTMLActivity extends AppCompatActivity {
         // In the dark theme the plot is shown with dark colours
         // (plot-dark.js); images made from it keep the original colours.
         boolean darkPlot = dark && size <= MAX_DARK_PLOT;
+        boolean turn = turner != null;
         String html = "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-                + "<style>html,body{margin:0;height:100%;background:"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1"
+                + (turn ? ", user-scalable=no" : "") + "\">"
+                + "<style>html,body{margin:0;height:100%;overflow:hidden;background:"
                 + (darkPlot ? "#121212" : "#fff") + "}"
                 // the whole plot, without scrolling: width or height fills the screen
-                + "img{display:block;width:100%;height:100%;object-fit:contain}</style>"
+                + "img{display:block;width:100%;height:100%;object-fit:contain}"
+                + (turn ? "body{touch-action:none}"
+                        + ".hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);"
+                        + "max-width:90%;box-sizing:border-box;padding:8px 16px;border-radius:18px;"
+                        + "font:14px sans-serif;text-align:center;pointer-events:none;"
+                        + "transition:opacity .4s;background:"
+                        + (dark ? "#e3e3e3;color:#121212" : "#303030;color:#fff") + "}" : "")
+                + "</style>"
                 + (darkPlot ? "<script src=\"plot-dark.js\"></script>" : "")
+                + (turn ? "<script src=\"plot-turn.js\"></script>" : "")
                 + "</head><body><img id=\"plot\" alt=\"\">"
                 + "<script>(function(){var i=document.getElementById('plot');"
                 + (darkPlot
@@ -214,6 +244,48 @@ public class HTMLActivity extends AppCompatActivity {
                         : "i.src='plot.svg';")
                 + "})()</script></body></html>";
         webview.loadDataWithBaseURL(PLOT_BASE, html, "text/html", "utf-8", null);
+        if (turn) turner.start();
+    }
+
+    /** Events of the PlotTurner (on the UI thread). */
+    private final class Turning implements PlotTurner.Listener {
+        @Override
+        public void onReady(double rotX, double rotZ, double scale) {
+            homeView = new double[]{rotX, rotZ, scale};
+            turnReady();
+        }
+
+        @Override
+        public void onFrame(int n, File svg, double scale) {
+            if (isFinishing()) return;
+            webview.evaluateJavascript(String.format(java.util.Locale.ROOT,
+                    "window.moaTurn&&moaTurn.frame(%d,%s)", n, scale), null);
+        }
+
+        @Override
+        public void onFailed() {
+            if (isFinishing() || isDestroyed() || turner == null) return;
+            Toast.makeText(HTMLActivity.this, R.string.toast_plot_turn_failed, Toast.LENGTH_LONG).show();
+            // shown as other plots are: zoom by the WebView
+            turner.stop();
+            turner = null;
+            lastView = null;
+            pageLoaded = false;
+            webview.getSettings().setBuiltInZoomControls(true);
+            invalidateOptionsMenu();
+            showPlot(plotFile);
+        }
+    }
+
+    /** The page and gnuplot are both ready: the gestures can start. */
+    private void turnReady() {
+        if (turner == null || homeView == null || !pageLoaded) return;
+        double[] v = lastView != null ? lastView : homeView;
+        String hint = lastView != null ? "" : getString(R.string.plot_turn_hint);
+        webview.evaluateJavascript(String.format(java.util.Locale.ROOT,
+                "window.moaTurn&&moaTurn.ready(%s,%s,%s,%s,%s,%s,%s)",
+                homeView[0], homeView[1], homeView[2], v[0], v[1], v[2],
+                org.json.JSONObject.quote(hint)), null);
     }
 
     /** The files of the plot page: the plot and plot-dark.js. */
@@ -224,9 +296,17 @@ public class HTMLActivity extends AppCompatActivity {
                 return new WebResourceResponse("image/svg+xml", "utf-8",
                         new FileInputStream(plotFile));
             }
-            if ("/plot-dark.js".equals(path)) {
+            if ("/plot-dark.js".equals(path) || "/plot-turn.js".equals(path)) {
                 return new WebResourceResponse("text/javascript", "utf-8",
-                        getAssets().open("plot-dark.js"));
+                        getAssets().open(path.substring(1)));
+            }
+            // the views of a turned 3D plot
+            PlotTurner t = turner;
+            if (t != null && path != null && path.matches("/view-\\d{1,9}\\.svg")) {
+                File f = t.frame(Integer.parseInt(path.substring(6, path.length() - 4)));
+                if (f.isFile()) {
+                    return new WebResourceResponse("image/svg+xml", "utf-8", new FileInputStream(f));
+                }
             }
         } catch (IOException e) {
             Log.w("MoA", "plot page: cannot open " + path, e);
@@ -243,6 +323,13 @@ public class HTMLActivity extends AppCompatActivity {
     }
 
     @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem reset = menu.findItem(R.id.plot_reset);
+        if (reset != null) reset.setVisible(turner != null);
+        return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         int id = item.getItemId();
         if (id == android.R.id.home) {
@@ -253,6 +340,8 @@ public class HTMLActivity extends AppCompatActivity {
             requestImage("share");
         } else if (id == R.id.plot_save) {
             requestImage("save");
+        } else if (id == R.id.plot_reset) {
+            webview.evaluateJavascript("window.moaTurn&&moaTurn.reset()", null);
         } else {
             return super.onOptionsItemSelected(item);
         }
@@ -274,7 +363,8 @@ public class HTMLActivity extends AppCompatActivity {
                         + "var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);"
                         + "g.drawImage(i,0,0,c.width,c.height);"
                         + "try{MOAPLOT.onImage(c.toDataURL('image/png'));}catch(e){MOAPLOT.onImage('');}};"
-                        + "i.src='plot.svg';"
+                        // a turned 3D plot: the view shown
+                        + "i.src=window.moaCurrent||'plot.svg';"
                         + "})()", null);
     }
 
@@ -300,10 +390,21 @@ public class HTMLActivity extends AppCompatActivity {
         public void onImage(final String dataUrl) {
             runOnUiThread(() -> imageReady(dataUrl));
         }
+
+        /** A 3D plot is turned: draw it with this view (for a screen of height/width aspect). */
+        @JavascriptInterface
+        public void view(double rotX, double rotZ, double scale, double aspect) {
+            runOnUiThread(() -> {
+                if (turner == null) return;
+                lastView = new double[]{rotX, rotZ, scale};
+                turner.view(rotX, rotZ, scale, aspect);
+            });
+        }
     }
 
     @Override
     protected void onDestroy() {
+        if (turner != null) turner.stop();
         webview.destroy();
         super.onDestroy();
     }

@@ -43,6 +43,9 @@ import java.util.Map;
  * Function templates (like wxMaxima): choosing "integrate" from the
  * completion suggestions inserts "integrate(expr, x)" with "expr" selected,
  * so typing replaces it; tapping another argument name selects that one.
+ * Typing "," at the end of an argument selects the next one (with an
+ * argument name selected, it is kept as it is: a default such as -5 is
+ * taken that way); so do Tab and, while one is selected, the → key.
  * The argument lists come from the manual (signatures.txt, made by
  * engine/manual-signatures.pl).
  */
@@ -270,6 +273,78 @@ final class FunctionTemplates {
         } else {
             edit.setSelection(start + marks.get(0)[0], start + marks.get(0)[1]);
         }
+    }
+
+    /** start..end of the placeholder that begins at i, or null. */
+    private static int[] placeholderAt(Spanned t, int i) {
+        for (Placeholder p : t.getSpans(i, i, Placeholder.class)) {
+            if (t.getSpanStart(p) == i && t.getSpanEnd(p) > i) return new int[]{i, t.getSpanEnd(p)};
+        }
+        return null;
+    }
+
+    /** Whether start..end is exactly a placeholder. */
+    static boolean isPlaceholder(CharSequence s, int start, int end) {
+        if (!(s instanceof Spanned) || end <= start) return false;
+        int[] p = placeholderAt((Spanned) s, start);
+        return p != null && p[1] == end;
+    }
+
+    /**
+     * The placeholder of the next argument if the text from i on is the
+     * comma that separates it, e.g. ", ‹x›" or ", [‹x›" (spaces and opening
+     * brackets between); null otherwise.
+     */
+    static int[] placeholderAfterComma(CharSequence s, int i) {
+        if (!(s instanceof Spanned)) return null;
+        int n = s.length();
+        while (i < n && s.charAt(i) == ' ') i++;
+        if (i >= n || s.charAt(i) != ',') return null;
+        i++;
+        while (i < n && (s.charAt(i) == ' ' || "([{".indexOf(s.charAt(i)) >= 0)) i++;
+        return placeholderAt((Spanned) s, i);
+    }
+
+    /**
+     * Selects the next (or previous) placeholder after (before) the
+     * selection; false if there is none.
+     */
+    static boolean selectPlaceholder(EditText edit, boolean next) {
+        Editable t = edit.getText();
+        int s = Math.min(edit.getSelectionStart(), edit.getSelectionEnd());
+        int e = Math.max(edit.getSelectionStart(), edit.getSelectionEnd());
+        int best = -1, bestEnd = -1;
+        for (Placeholder p : t.getSpans(0, t.length(), Placeholder.class)) {
+            int ps = t.getSpanStart(p), pe = t.getSpanEnd(p);
+            if (pe <= ps) continue;
+            if (next ? ps >= e && (best < 0 || ps < best) && !(ps == s && pe == e)
+                    : pe <= s && ps < s && ps > best) {
+                best = ps;
+                bestEnd = pe;
+            }
+        }
+        if (best < 0) return false;
+        edit.setSelection(best, bestEnd);
+        return true;
+    }
+
+    /** Takes the placeholder off start..end (its name was typed over). */
+    static void removePlaceholder(Spannable t, int start, int end) {
+        for (Placeholder p : t.getSpans(start, end, Placeholder.class)) {
+            if (t.getSpanStart(p) == start && t.getSpanEnd(p) == end) t.removeSpan(p);
+        }
+    }
+
+    /** Whether the input has a placeholder left. */
+    static boolean hasPlaceholders(EditText edit) {
+        Editable t = edit.getText();
+        return t.getSpans(0, t.length(), Placeholder.class).length > 0;
+    }
+
+    /** Whether the selection is exactly a placeholder. */
+    static boolean placeholderSelected(EditText edit) {
+        int s = edit.getSelectionStart(), e = edit.getSelectionEnd();
+        return isPlaceholder(edit.getText(), Math.min(s, e), Math.max(s, e));
     }
 
     /** An argument name not yet replaced; shaded. */

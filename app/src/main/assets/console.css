@@ -157,6 +157,7 @@ button.more {
 /* Printing (and "save as PDF"): no controls, nothing cut across pages */
 @media print {
   button, .anim-bar input, .anim-play { display: none !important; }
-  .result, .plot { break-inside: avoid; }
+  /* and a result or plot on the same page as its input */
+  .result, .plot { break-inside: avoid; break-before: avoid; }
   .plot img, .anim-box { max-width: min(100%, 16cm); }
 }

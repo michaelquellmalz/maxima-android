@@ -28,6 +28,10 @@ import android.widget.EditText;
  * over it; deleting a "(" right before its ")" deletes both. Works for
  * ( [ { and ". Only single typed characters count, so pasting, history
  * and completion are left alone.
+ * <p>
+ * Also (whether or not brackets are closed): typing "," at the end of a
+ * function template's argument goes to the next argument, see
+ * FunctionTemplates.
  */
 final class BracketCloser implements TextWatcher {
     private static final String OPEN = "([{\"";
@@ -39,7 +43,8 @@ final class BracketCloser implements TextWatcher {
     private String before;        // text replaced by the current change
 
     // what afterTextChanged should do
-    private static final int NONE = 0, INSERT_CLOSER = 1, SKIP_CLOSER = 2, DELETE_CLOSER = 3;
+    private static final int NONE = 0, INSERT_CLOSER = 1, SKIP_CLOSER = 2, DELETE_CLOSER = 3,
+            NEXT_ARGUMENT = 4, KEEP_AND_NEXT = 5;
     private int action = NONE;
     private int pos;              // where the action applies
     private char closer;
@@ -67,29 +72,49 @@ final class BracketCloser implements TextWatcher {
         }
     }
 
-    private boolean overSelection; // the change replaces the selected text
+    private boolean overSelection;   // the change replaces the selected text
+    // The change replaces a template's argument name (selected: a hardware
+    // keyboard's key listener collapses the selection before it types).
+    private boolean overPlaceholder;
+    // The text that took the place of an argument name: the name's span is
+    // taken off it (it stays on a same-length replacement).
+    private int typedStart = -1, typedEnd;
 
     @Override
     public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-        before = changing || !enabled ? null : s.subSequence(start, start + count).toString();
+        before = changing ? null : s.subSequence(start, start + count).toString();
         overSelection = count > 0 && Selection.getSelectionStart(s) == start
                 && Selection.getSelectionEnd(s) == start + count;
+        overPlaceholder = before != null && FunctionTemplates.isPlaceholder(s, start, start + count);
     }
 
     @Override
     public void onTextChanged(CharSequence s, int start, int replaced, int count) {
         action = NONE;
+        typedStart = -1;
         if (before == null) return;
+        if (overPlaceholder) {
+            typedStart = start;
+            typedEnd = start + count;
+        }
         // Keyboards with suggestions replace the word being typed: "sin" by
         // "sin(". So a change is one typed character if the new text is the
         // old text plus one character.
         // Typing over selected text (e.g. a template's argument name)
         // replaces it with one character.
-        boolean typedOver = overSelection && count == 1;
+        boolean typedOver = (overSelection || overPlaceholder) && count == 1;
         if (typedOver || (count == replaced + 1
                 && s.subSequence(start, start + replaced).toString().equals(before))) {
             int at = typedOver ? start : start + replaced;     // the typed character
             char c = s.charAt(at);
+            if (c == ',' && (!typedOver || overPlaceholder)
+                    && FunctionTemplates.placeholderAfterComma(s, at + 1) != null) {
+                // "sin(x)|, ‹x›": the comma goes to the next argument
+                action = typedOver ? KEEP_AND_NEXT : NEXT_ARGUMENT;
+                pos = at;
+                return;
+            }
+            if (!enabled) return;
             char next = at + 1 < s.length() ? s.charAt(at + 1) : 0;
             int close = CLOSE.indexOf(c);
             if (close >= 0 && next == c && tooManyClosers(s, close)) {
@@ -100,7 +125,7 @@ final class BracketCloser implements TextWatcher {
                 pos = at + 1;
                 closer = CLOSE.charAt(OPEN.indexOf(c));
             }
-        } else if (replaced == count + 1 && before.startsWith(
+        } else if (enabled && replaced == count + 1 && before.startsWith(
                 s.subSequence(start, start + count).toString())) {
             // one character deleted (backspace)
             char deleted = before.charAt(count);
@@ -152,6 +177,10 @@ final class BracketCloser implements TextWatcher {
 
     @Override
     public void afterTextChanged(Editable s) {
+        if (typedStart >= 0 && !changing) {
+            FunctionTemplates.removePlaceholder(s, typedStart, typedEnd);
+            typedStart = -1;
+        }
         if (action == NONE || changing) return;
         int a = action;
         action = NONE;
@@ -166,6 +195,14 @@ final class BracketCloser implements TextWatcher {
             } else if (a == DELETE_CLOSER && pos < s.length()) {
                 s.delete(pos, pos + 1);
                 Selection.setSelection(s, pos);
+            } else if (a == NEXT_ARGUMENT || a == KEEP_AND_NEXT) {
+                // the typed comma is taken out (or, typed over an argument
+                // name, the name is put back), and the next one selected
+                String back = a == KEEP_AND_NEXT ? before : "";
+                s.replace(pos, pos + 1, back);
+                int[] p = FunctionTemplates.placeholderAfterComma(s, pos + back.length());
+                if (p != null) Selection.setSelection(s, p[0], p[1]);
+                else Selection.setSelection(s, pos + back.length());
             }
         } finally {
             changing = false;

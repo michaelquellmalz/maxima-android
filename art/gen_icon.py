@@ -86,3 +86,22 @@ open(os.path.join(res, 'drawable/ic_launcher_foreground.xml'), 'w').write(vector
 open(os.path.join(res, 'drawable/ic_launcher_monochrome.xml'), 'w').write(vector(
     'Launcher icon in one colour, for themed icons (Android 13+): the M half transparent.',
     path(M_D, wm, '#FF000000', '0.45') + path(XI_D, wx, '#FF000000')))
+
+# App bar logo: the same shapes, cut to their own box. The gap is drawn in the
+# app bar's colour (another colour in dark mode).
+LOGO_HEIGHT = 30  # dp
+tp = [tuple(float(v) for v in T(*p).split(',')) for p in pts]
+pad = wm / 2
+lx0, lx1 = min(p[0] for p in tp) - pad, max(p[0] for p in tp) + pad
+ly0, ly1 = min(p[1] for p in tp) - pad, max(p[1] for p in tp) + pad
+lw, lh = lx1 - lx0, ly1 - ly0
+logo = vector('App bar logo: a ξ over an M, the gap drawn in the app bar colour.',
+              '    <group\n        android:translateX="%s"\n        android:translateY="%s">\n' % (f(-lx0), f(-ly0))
+              + ''.join('    ' + line + '\n' for line in
+                        (path(M_D, wm, WHITE) + path(XI_D, wg, '@color/toolbar') + path(XI_D, wx, CORAL)).splitlines())
+              + '    </group>\n')
+logo = logo.replace('android:width="108dp"', 'android:width="%sdp"' % f(LOGO_HEIGHT * lw / lh)) \
+           .replace('android:height="108dp"', 'android:height="%ddp"' % LOGO_HEIGHT) \
+           .replace('android:viewportWidth="108"', 'android:viewportWidth="%s"' % f(lw)) \
+           .replace('android:viewportHeight="108"', 'android:viewportHeight="%s"' % f(lh))
+open(os.path.join(res, 'drawable/ic_logo.xml'), 'w').write(logo)

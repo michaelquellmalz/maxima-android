@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- An entry of a MenuList: title, and on the right the Maxima command it
-     uses or "›" for a submenu. -->
+     uses or, for a submenu, a chevron. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
@@ -29,4 +30,15 @@
         android:singleLine="true"
         android:textColor="?android:attr/textColorSecondary"
         android:textSize="14sp" />
+
+    <ImageView
+        android:id="@+id/menuChevron"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="-6dp"
+        android:importantForAccessibility="no"
+        app:srcCompat="@drawable/ic_chevron_right"
+        app:tint="?android:attr/textColorSecondary"
+        android:visibility="gone" />
 </LinearLayout>

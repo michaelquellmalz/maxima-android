@@ -118,6 +118,9 @@
     <string name="restarting">Restarting Maxima…</string>
     <string name="toast_no_graph">No plot to show yet.</string>
     <string name="worksheet_reset">(The worksheet display had to be restarted. Maxima is still running and keeps all variables and results.)</string>
+    <string name="plot_turn_hint">Drag to turn · pinch to zoom · double-tap for the first view</string>
+    <string name="plot_reset_view">First view</string>
+    <string name="toast_plot_turn_failed">This plot cannot be turned</string>
     <string name="toast_plot_gone">This plot is no longer available.</string>
     <string name="plot_too_large">Plot too large to show here. Tap to open it.</string>
     <string name="plot_removed">Plot taken out of the worksheet to save memory. Tap to open it.</string>
@@ -211,10 +214,10 @@
     <string name="pref_templates">Function templates</string>
     <string name="pref_templates_summary">Choosing a function from the suggestions also inserts its arguments</string>
     <string name="pref_template_names">Argument names in templates</string>
-    <string name="pref_template_names_on">integrate(expr, x): tap a name to replace it</string>
+    <string name="pref_template_names_on">integrate(expr, x): type over a name, then , for the next one</string>
     <string name="pref_template_names_off">integrate(): only the brackets</string>
     <string name="pref_close_brackets">Close brackets</string>
-    <string name="pref_close_brackets_summary">Typing ( [ { or " also adds the closing one</string>
+    <string name="pref_close_brackets_summary">Typing ( [ { or \" also adds the closing one</string>
     <string name="pref_input_size">Input text size</string>
     <string name="pref_result_size">Result formula size</string>
 </resources>

@@ -60,10 +60,12 @@ import androidx.annotation.RequiresApi;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.ActionBar;
 import androidx.appcompat.app.AlertDialog;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.widget.SearchView;
+import androidx.appcompat.widget.Toolbar;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
@@ -504,7 +506,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             return false;
         });
         // Hardware keyboard: Enter runs the command, Shift+Enter is a newline;
-        // ↑ and ↓ in the first or last line step through the command history.
+        // ↑ and ↓ in the first or last line step through the command history;
+        // Tab goes to the next argument of a template.
         editText.setOnKeyListener((v, keyCode, event) -> {
             if ((keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN)
                     && !editText.isPopupShowing() && editText.getLayout() != null) {
@@ -514,6 +517,13 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 if (line != (up ? 0 : layout.getLineCount() - 1)) return false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN && extraKeys != null) {
                     extraKeys.showHistory(up);
+                }
+                return true;
+            }
+            // Tab (Shift+Tab): the next (previous) argument of a template
+            if (keyCode == KeyEvent.KEYCODE_TAB && FunctionTemplates.hasPlaceholders(editText)) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                    FunctionTemplates.selectPlaceholder(editText, !event.isShiftPressed());
                 }
                 return true;
             }
@@ -689,9 +699,11 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     /**
      * Adds ";" unless the input already ends with ";" or "$": "$" for a plot
      * or a command that only prints something and returns done or false.
+     * Leading spaces (some keyboards add one) are removed too: Maxima takes
+     * "? name" as help only at the start of the input.
      */
     static String addTerminator(String cmd) {
-        String t = cmd.replaceAll("\\s+$", "");
+        String t = cmd.trim();
         if (t.isEmpty() || t.endsWith(";") || t.endsWith("$") || t.startsWith(":lisp")) {
             return t;
         }
@@ -701,7 +713,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     /**
      * A plot (show the plot, not its "done", as wxMaxima does), a loop (unless
      * it returns a value), or print, kill, display, tex, … whose value says
-     * nothing new.
+     * nothing new (load and batch: a long file name, cut off on a phone).
      */
     static boolean quiet(String s) {
         if (PLOT_CALL.matcher(s).lookingAt()) return true;
@@ -719,6 +731,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             java.util.regex.Pattern.compile("\\breturn\\s*\\(");
     private static final java.util.regex.Pattern DONE_CALL = java.util.regex.Pattern.compile(
             LEADING_COMMENTS + "(print|kill|display|disp|declare|remove|grind|tex|example|demo"
+                    + "|load|batch|batchload"
                     + "|closefile|printf\\s*\\(\\s*true\\b)\\s*[(,]",
             java.util.regex.Pattern.DOTALL);
 
@@ -809,6 +822,8 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
     /** describe(name) or "? name": open the manual there. */
     @Override
     public void onHelp(String topic) {
+        // running the previous worksheet again: its "? name" lines were read then
+        if (resuming) return;
         showHelp(topic);
     }
 
@@ -833,7 +848,13 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         }
         js("moa.prompt", prompt);
         updateBusy();
-        if (resuming) sendNextResumed();
+        if (resuming) {
+            sendNextResumed();
+        } else {
+            // a command is done: keep the worksheet also if the app is ended
+            // without going to the background first (a crash, force stop)
+            worksheet.saveAsync(getFilesDir());
+        }
     }
 
     @Override
@@ -950,12 +971,26 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
                 .show();
     }
 
-    /** Deletes the plot files except those named. */
+    /**
+     * Files kept next to a plot (init.lisp): the gnuplot script of a 3D
+     * plot, which can be turned, and its data.
+     */
+    private static final String[] PLOT_COMPANIONS = {".gnuplot", ".data"};
+
+    /** The plot (an SVG file name) that a file in plots/ belongs to. */
+    private static String plotOf(String name) {
+        for (String ext : PLOT_COMPANIONS) {
+            if (name.endsWith(".svg" + ext)) return name.substring(0, name.length() - ext.length());
+        }
+        return name;
+    }
+
+    /** Deletes the plot files except those named (with their companions). */
     private void deleteUnusedPlots(java.util.Set<String> keep) {
         File[] files = new File(getFilesDir(), "plots").listFiles();
         if (files == null) return;
         for (File f : files) {
-            if (!keep.contains(f.getName())) f.delete();
+            if (!keep.contains(plotOf(f.getName()))) f.delete();
         }
     }
 
@@ -1019,10 +1054,14 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
      * copies; only "open the plot" needs the file).
      */
     private void deleteOldPlots(int keep) {
-        File[] files = new File(getFilesDir(), "plots").listFiles();
+        File[] files = new File(getFilesDir(), "plots").listFiles(
+                (dir, name) -> name.endsWith(".svg"));
         if (files == null || files.length <= keep) return;
         java.util.Arrays.sort(files, (x, y) -> Long.compare(x.lastModified(), y.lastModified()));
-        for (int i = 0; i < files.length - keep; i++) files[i].delete();
+        for (int i = 0; i < files.length - keep; i++) {
+            files[i].delete();
+            for (String ext : PLOT_COMPANIONS) new File(files[i].getPath() + ext).delete();
+        }
     }
 
     /** Opens plot number n (zoom, copy, share, save). */
@@ -1311,7 +1350,7 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
             Toast.makeText(this, R.string.error_loading_script_file, Toast.LENGTH_LONG).show();
             return;
         }
-        setInput("batch(\"" + target.getAbsolutePath() + "\");");
+        setInput("batch(\"" + target.getAbsolutePath() + "\")$");
     }
 
     /**
@@ -1607,11 +1646,23 @@ public class MaximaOnAndroidActivity extends AppCompatActivity implements Maxima
         return true;
     }
 
-    /** "Maxima", or the longer title when the app bar has room for it. */
+    /**
+     * The logo at the start of the app bar, which leaves room for the
+     * buttons; the longer title beside it when the app bar has room for it.
+     */
     private void updateTitle() {
-        if (getSupportActionBar() == null) return;
-        getSupportActionBar().setTitle(getResources().getConfiguration().screenWidthDp >= 600
-                ? R.string.title_main_long : R.string.title_main);
+        ActionBar bar = getSupportActionBar();
+        if (bar == null) return;
+        bar.setLogo(R.drawable.ic_logo);
+        bar.setDisplayShowHomeEnabled(true);
+        bar.setDisplayUseLogoEnabled(true);
+        Toolbar toolbar = findViewById(R.id.toolbar);
+        if (toolbar != null) {
+            toolbar.setLogoDescription(R.string.title_main);
+            toolbar.setTitleMarginStart(Math.round(12 * getResources().getDisplayMetrics().density));
+        }
+        bar.setTitle(R.string.title_main_long);
+        bar.setDisplayShowTitleEnabled(getResources().getConfiguration().screenWidthDp >= 600);
     }
 
     @Override

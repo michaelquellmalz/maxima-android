@@ -130,11 +130,16 @@ final class ManualView {
      * colours of the manual's own style sheet (manual.css) for the light and
      * the dark theme of the app (manual.css follows the system's setting,
      * the app may be set otherwise). Figures (plots, diagrams) are turned
-     * round in the dark theme, with their hues kept.
+     * round in the dark theme, with their hues kept. Code in the system's
+     * monospace font: manual.css asks for "Courier New", which Android
+     * shows in a thin typewriter font (Cutive Mono). Examples keep their
+     * lines, as Maxima's 2D output is drawn with spaces: a wide one scrolls
+     * sideways (and is made a little smaller, copyExample.js).
      */
     private static final String PAGE_CSS =
             "body{margin:6px;overflow-wrap:anywhere}"
-            + "pre{white-space:pre-wrap}img{max-width:100%;height:auto}"
+            + "tt,code,kbd,samp,pre,div.example{font-family:monospace}"
+            + "pre{white-space:pre;overflow-x:auto}img{max-width:100%;height:auto}"
             + "pre.example,pre.example-preformatted{padding:4px}"
             + ":root{color-scheme:light;--background-color:white;--text-color:black;"
             + "--example-background-color:#f3f3f3;--link-color:#00f;--link-visited-color:#a0a;"
@@ -296,11 +301,23 @@ final class ManualView {
         return true;
     }
 
+    /**
+     * Shows url (null: the page last read, where the reader left it). An
+     * entry asked for again (? name twice) is scrolled to again: loading the
+     * same URL would leave the page where the reader had scrolled it.
+     */
     void startVisit(String url) {
         if (url == null || url.equals(webview.getUrl())) {
             startVisitOnLoad = false;
             visitStart = historyIndex();
-            if (webview.getUrl() == null) load(manualUrl(activity));
+            if (webview.getUrl() == null) {
+                load(manualUrl(activity));
+            } else if (url != null) {
+                webview.evaluateJavascript("window.moaReaderMoved=false;"
+                        + "(function(){if(!location.hash)return;var t;"
+                        + "try{t=document.getElementById(decodeURIComponent(location.hash.substring(1)));}"
+                        + "catch(e){return;}if(t)t.scrollIntoView();})()", null);
+            }
         } else {
             startVisitOnLoad = true;
             load(url);
