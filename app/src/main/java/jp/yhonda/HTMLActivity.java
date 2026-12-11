@@ -229,7 +229,7 @@ public class HTMLActivity extends AppCompatActivity {
                 + (turn ? "body{touch-action:none}"
                         + ".hint{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);"
                         + "max-width:90%;box-sizing:border-box;padding:8px 16px;border-radius:18px;"
-                        + "font:14px sans-serif;text-align:center;pointer-events:none;"
+                        + "font:14px sans-serif;text-align:center;white-space:pre-line;pointer-events:none;"
                         + "transition:opacity .4s;background:"
                         + (dark ? "#e3e3e3;color:#121212" : "#303030;color:#fff") + "}" : "")
                 + "</style>"
@@ -348,9 +348,15 @@ public class HTMLActivity extends AppCompatActivity {
         return true;
     }
 
-    /** Asks the page for the plot as PNG (drawn on white, PNG_SCALE times its size). */
+    /**
+     * Asks the page for the plot as PNG (drawn on white, PNG_SCALE times its
+     * size). A view of a turned plot drawn taller for the screen gives the
+     * band across its middle that has the plot's own shape.
+     */
     private void requestImage(String action) {
         pendingAction = action;
+        PlotTurner t = turner;
+        double plotAspect = t != null ? t.plotAspect() : 0;
         webview.evaluateJavascript(
                 "(function(){var p=document.getElementById('plot');"
                         + "if(!p){MOAPLOT.onImage('');return;}"
@@ -358,10 +364,13 @@ public class HTMLActivity extends AppCompatActivity {
                         + "i.onerror=function(){MOAPLOT.onImage('');};"
                         + "i.onload=function(){"
                         + "if(!i.naturalWidth){MOAPLOT.onImage('');return;}"
+                        + "var w=i.naturalWidth,h=i.naturalHeight,y=0,a="
+                        + String.format(java.util.Locale.ROOT, "%.6f", plotAspect) + ";"
+                        + "if(window.moaCurrent&&a>0&&h>w*a*1.01){y=(h-w*a)/2;h=w*a;}"
                         + "var c=document.createElement('canvas');"
-                        + "c.width=i.naturalWidth*" + PNG_SCALE + ";c.height=i.naturalHeight*" + PNG_SCALE + ";"
+                        + "c.width=Math.round(w*" + PNG_SCALE + ");c.height=Math.round(h*" + PNG_SCALE + ");"
                         + "var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);"
-                        + "g.drawImage(i,0,0,c.width,c.height);"
+                        + "g.drawImage(i,0,y,w,h,0,0,c.width,c.height);"
                         + "try{MOAPLOT.onImage(c.toDataURL('image/png'));}catch(e){MOAPLOT.onImage('');}};"
                         // a turned 3D plot: the view shown
                         + "i.src=window.moaCurrent||'plot.svg';"

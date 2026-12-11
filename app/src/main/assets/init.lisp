@@ -604,9 +604,13 @@
       ($append $file_search_lisp
                (list '(mlist) (concatenate 'string *maxima-dir* "/###"))))
 
-;;; always save support (Session menu)
+;;; always save support (Session menu): variables, functions, macros,
+;;; arrays, changed options and the numbered results, for Open > Saved session
 (defvar *save_file* "@FILESDIR@/saveddata")
-(defun $ssave () (meval `(($save) ,*save_file* $labels ((mequal) $linenum $linenum))) t)
+(defun $ssave ()
+  (meval `(($save) ,*save_file* $values $functions $macros $arrays $myoptions $labels
+           ((mequal) $linenum $linenum)))
+  t)
 (defun $srestore () (load *save_file*) t)
 
 (setq $in_netmath nil)

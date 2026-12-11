@@ -118,7 +118,7 @@
     <string name="restarting">Restarting Maxima…</string>
     <string name="toast_no_graph">No plot to show yet.</string>
     <string name="worksheet_reset">(The worksheet display had to be restarted. Maxima is still running and keeps all variables and results.)</string>
-    <string name="plot_turn_hint">Drag to turn · pinch to zoom · double-tap for the first view</string>
+    <string name="plot_turn_hint">Drag to turn · pinch to zoom\nDouble-tap for the first view</string>
     <string name="plot_reset_view">First view</string>
     <string name="toast_plot_turn_failed">This plot cannot be turned</string>
     <string name="toast_plot_gone">This plot is no longer available.</string>

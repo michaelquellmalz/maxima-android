@@ -84,6 +84,8 @@ final class PlotTurner {
     private String termLine;
     private int termWidth = 600, termHeight = 480;
     private double aspect;
+    /** The plot's own height/width, once the script is read; 0 before. */
+    private volatile double plotAspect;
     /** The script's "set size" and "set origin" (screen fractions). */
     private double sizeX = 1, sizeY = 1, originX = 0, originY = 0;
     private static final Pattern TERM = Pattern.compile("(?m)^[ \\t]*set\\s+term(inal)?\\s+svg\\b.*$");
@@ -124,6 +126,15 @@ final class PlotTurner {
         if (p != null) p.destroy();
     }
 
+    /**
+     * The plot's own height/width (0 if not known yet). A drawing made
+     * taller for the screen has the plot in a band of this shape across
+     * its middle, which is what copy, share and save take.
+     */
+    double plotAspect() {
+        return plotAspect;
+    }
+
     /** The file of drawing number n (the page asks for it by number). */
     File frame(int n) {
         return new File(dir, "view-" + n + ".svg");
@@ -151,6 +162,7 @@ final class PlotTurner {
                 }
             }
             aspect = (double) termHeight / termWidth;
+            plotAspect = aspect;
             Matcher place = PLACE.matcher(text);
             while (place.find()) {
                 double a = Double.parseDouble(place.group(2)), b = Double.parseDouble(place.group(3));

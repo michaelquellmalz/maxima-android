@@ -163,6 +163,15 @@
     }
   };
 
+  // The screen changed its shape (the phone was turned, a split screen):
+  // a drawing of a view is made again to fit it; the plot itself fits as it is.
+  var resized = null;
+  window.addEventListener('resize', function () {
+    if (!newest) return;
+    clearTimeout(resized);
+    resized = setTimeout(ask, 150);
+  });
+
   document.addEventListener('touchstart', onStart, { passive: false });
   document.addEventListener('touchmove', onMove, { passive: false });
   document.addEventListener('touchend', onEnd, { passive: false });
