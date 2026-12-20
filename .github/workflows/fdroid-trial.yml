@@ -48,7 +48,7 @@ jobs:
         run: |
           sudo docker run --rm \
             -v "$PWD/fdroiddata:/fdroiddata" -w /fdroiddata \
-            -e APPID -e VERCODE -e ANDROID_HOME=/opt/android-sdk \
+            -e APPID="$APPID" -e VERCODE="$VERCODE" -e ANDROID_HOME=/opt/android-sdk \
             "$IMAGE" bash -c '
               set -eux
               apt-get update
