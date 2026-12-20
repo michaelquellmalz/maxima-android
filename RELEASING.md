@@ -98,8 +98,9 @@ compiled ECL code, and the versions of the Debian packages.
 - [x] No permissions, no tracking, everything built from source, no
   keystore in the repository.
 
-**Risks to check in a trial build** (fdroidserver's build container:
-`fdroid build -v -l io.github.michaelquellmalz.maxima`)
+**Risks to check in a trial build** (Actions › F-Droid trial build ›
+Run workflow: `.github/workflows/fdroid-trial.yml` runs `fdroid build` in
+the container fdroiddata's CI uses, on the commit it runs on)
 - [ ] Build time: the engine takes an hour or more; F-Droid has a limit.
 - [ ] F-Droid's tools know Gradle 9.9.3, the Android plugin and compileSdk 37.
 - [ ] The engine scripts download ECL, Maxima and gnuplot (with checksums);

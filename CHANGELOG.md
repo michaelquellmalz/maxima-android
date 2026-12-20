@@ -24,14 +24,18 @@ updated 2019). Almost everything was rebuilt.
   edge, phones and tablets, portrait and landscape, split screen.
 - Formulas with MathJax 4 (offline); long ones break across lines.
 - Plots and animations appear in the worksheet; tap one to zoom, share or
-  save it.
+  save it. Full-screen 3D plots (`plot3d`, `draw3d`) can be turned,
+  tilted and zoomed.
 - Tap a result to simplify, plot, copy (Maxima input, LaTeX, image) or
   share it; tap an input to use it again.
 - Extra keys above the keyboard, function suggestions with argument
-  templates, automatic brackets, and templates (Σ) for common tasks.
+  templates (type over an argument, "," goes to the next one), automatic
+  brackets, and templates (Σ) for common tasks.
 - The complete reference manual, offline, with search and examples you can
   run; beside the worksheet on tablets.
-- Continue the previous worksheet: its commands are run again.
+- Continue the previous worksheet: its commands are run again. Save a
+  session (variables, functions, options, numbered results) and open it
+  later.
 - Open `.mac` and `.wxm` files; export the worksheet as `.wxm`, as a web
   page or as PDF.
 - No permissions, no data collected.

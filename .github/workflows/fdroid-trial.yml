@@ -1,0 +1,74 @@
+name: F-Droid trial build
+
+# Builds the app the way F-Droid will, before the recipe goes to fdroiddata:
+# fdroidserver's build container (the image fdroiddata's own CI uses) runs
+# `fdroid build` with fdroid/io.github.michaelquellmalz.maxima.yml, pointed at
+# the commit this workflow runs on. Started by hand (Actions > F-Droid trial
+# build > Run workflow); it takes as long as the engine build, an hour or more.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fdroid:
+    name: fdroid build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    env:
+      APPID: io.github.michaelquellmalz.maxima
+      # as fdroiddata's CI (.gitlab-ci.yml, job "fdroid build")
+      IMAGE: registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: app
+
+      # The image, the NDK and the engine build need more space than the
+      # runner leaves free.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo docker image prune --all --force
+          df -h /
+
+      - name: Recipe for this commit
+        run: |
+          mkdir -p fdroiddata/metadata
+          # build exactly this commit, not the release tag
+          sed "s/^    commit: .*/    commit: $GITHUB_SHA/" \
+            "app/fdroid/$APPID.yml" > "fdroiddata/metadata/$APPID.yml"
+          grep -n "commit:" "fdroiddata/metadata/$APPID.yml"
+          VC=$(sed -n 's/^ *versionCode: *//p' "fdroiddata/metadata/$APPID.yml" | head -n 1)
+          echo "VERCODE=$VC" >> "$GITHUB_ENV"
+
+      - name: fdroid build
+        run: |
+          sudo docker run --rm \
+            -v "$PWD/fdroiddata:/fdroiddata" -w /fdroiddata \
+            -e APPID -e VERCODE -e ANDROID_HOME=/opt/android-sdk \
+            "$IMAGE" bash -c '
+              set -eux
+              apt-get update
+              apt-get install -y sudo git openjdk-21-jdk-headless
+              update-alternatives --set java /usr/lib/jvm/java-21-openjdk-amd64/bin/java
+              git clone --depth 1 https://gitlab.com/fdroid/fdroidserver.git /opt/fdroidserver
+              export PATH=/opt/fdroidserver:$PATH PYTHONPATH=/opt/fdroidserver
+              fdroid readmeta
+              fdroid lint "$APPID" || true   # categories need fdroiddata config
+              fdroid build --verbose --test --refresh-scanner --on-server --no-tarball "$APPID:$VERCODE"
+            '
+
+      - name: Upload APK and logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fdroid-trial
+          path: |
+            fdroiddata/tmp/*.apk
+            fdroiddata/logs
+            fdroiddata/build/${{ env.APPID }}/engine-build/round.log
+          if-no-files-found: ignore
+          retention-days: 14
